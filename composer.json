@@ -1,0 +1,33 @@
+{
+  "name": "zanhosting/zancrypto",
+  "description": "ASN.1, PEM, OpenSSL and libsodium signing, JOSE ECDSA, SPKI and X.509 helpers for PHP.",
+  "homepage": "https://zanhosting.com/",
+  "type": "library",
+  "license": "Apache-2.0",
+  "authors": [
+    {
+      "name": "ZanHosting Corporation",
+      "homepage": "https://zanhosting.com/"
+    }
+  ],
+  "require": {
+    "php": ">=8.5",
+    "ext-mbstring": "*",
+    "ext-openssl": "*",
+    "ext-sodium": "*",
+    "zanhosting/zanutils": "^0.1"
+  },
+  "autoload": {
+    "psr-4": {
+      "ZanHosting\\ZanCrypto\\": ""
+    }
+  },
+  "extra": {
+    "branch-alias": {
+      "dev-main": "0.1.x-dev"
+    }
+  },
+  "config": {
+    "sort-packages": true
+  }
+}
