@@ -22,24 +22,23 @@ use const PHP_INT_MAX;
 use const STR_PAD_LEFT;
 
 /**
- * One DER element, read strictly (X.690's distinguished rules): a
- * single-octet identifier, a definite and minimal length, and content that
- * fits, a universal type constructed only when it is a SEQUENCE or a SET.
- * read() takes exactly one element and nothing after it; children() reads
- * a constructed element's content the same way. Each typed reading checks
- * its own type's rules and answers null for anything else, so what comes
- * from outside (an imported certificate, a signing request) is trusted
- * only as far as it was checked.
+ * Strict DER element decoder (X.690 Distinguished Encoding Rules): requires a
+ * single-byte identifier, minimal definite length, exact bounds, and
+ * constructed universal types only for SEQUENCE and SET. `read()` requires
+ * exactly one element with no trailing bytes; `children()` applies the same
+ * rules to constructed content. Each typed accessor enforces its type's
+ * encoding rules and returns null on invalid input so untrusted data is
+ * never accepted loosely.
  */
 final readonly class Asn1Element
 {
     private function __construct(
-        /** The identifier octet: class, constructed bit and tag number. */ public int $identifier,
-        /** The content octets. */ public string $content,
-        /** The whole element as it was encoded, identifier and length included: what a signature covers. */ public string $encoded,
+        /** Identifier byte: class, constructed bit, and tag number. */ public int $identifier,
+        /** Content bytes excluding identifier and length. */ public string $content,
+        /** Full encoded element bytes (identifier, length, and content)—what signatures cover. */ public string $encoded,
     ) {}
 
-    /** The one element `$der` holds, nothing after it; null when it is not strict DER. */
+    /** Decodes a single element spanning all of `$der`, or returns null if not strict DER. */
     public static function read(string $der): ?self
     {
         $offset = 0;
@@ -50,8 +49,8 @@ final readonly class Asn1Element
     }
 
     /**
-     * The elements a constructed element holds, in order; null when it is
-     * primitive or its content is not strict DER.
+     * Returns the child elements of a constructed element in order, or null if
+     * primitive or if its content is not strict DER.
      *
      * @return list<self>|null
      */
@@ -83,13 +82,13 @@ final readonly class Asn1Element
         return $this->identifier === $type->value;
     }
 
-    /** Whether it is context-specific [n], primitive or constructed. */
+    /** Returns true if this element has context-specific tag `[n]`, primitive or constructed. */
     public function isContext(int $tagNumber): bool
     {
         return ($this->identifier & 0xDF) === (0x80 | $tagNumber);
     }
 
-    /** A non-negative INTEGER's unsigned big-endian bytes; null for any other element, a negative one included. */
+    /** Returns the unsigned big-endian bytes of a non-negative INTEGER, or null otherwise (including negative values). */
     public function integerBytes(): ?string
     {
         return $this->is(type: Asn1Type::INTEGER)
@@ -99,7 +98,7 @@ final readonly class Asn1Element
             : null;
     }
 
-    /** A non-negative INTEGER that fits a PHP int. */
+    /** Returns a non-negative INTEGER if it fits in a PHP int, or null otherwise. */
     public function integerValue(): ?int
     {
         return self::fittingInt(bytes: $this->integerBytes());
@@ -131,7 +130,7 @@ final readonly class Asn1Element
         return $this->is(type: Asn1Type::NULL) && $this->content === '';
     }
 
-    /** An OBJECT IDENTIFIER in its dotted form, such as 2.5.4.3. */
+    /** Returns an OBJECT IDENTIFIER in dotted form (such as `2.5.4.3`), or null if invalid. */
     public function objectIdentifier(): ?string
     {
         $length = strlen(string: $this->content);
@@ -143,7 +142,7 @@ final readonly class Asn1Element
         $atStart = true;
         for ($position = 0; $position < $length; $position++) {
             $octet = ord(character: $this->content[$position]);
-            // A leading 0x80 pads an arc, which DER forbids.
+            // DER forbids redundant leading 0x80 padding bytes in OID arcs.
             if (($atStart && $octet === 0x80) || $value > (PHP_INT_MAX >> 7)) {
                 return null;
             }
@@ -167,7 +166,7 @@ final readonly class Asn1Element
         return implode(separator: '.', array: [...$head, ...$arcs]);
     }
 
-    /** A BIT STRING's octets, when none of its bits is unused, as a key's or a signature's are. */
+    /** Returns a BIT STRING's payload bytes when it has zero unused bits (such as keys or signatures). */
     public function bitStringOctets(): ?string
     {
         return $this->bitStringUnusedBits() === 0
@@ -177,7 +176,7 @@ final readonly class Asn1Element
             ) : null;
     }
 
-    /** How many bits of a BIT STRING's last octet are unused, each of them 0 as DER requires; null for anything else. */
+    /** Returns the number of unused trailing bits in a BIT STRING (each required to be 0 by DER), or null if invalid. */
     public function bitStringUnusedBits(): ?int
     {
         $length = strlen(string: $this->content);
@@ -195,13 +194,13 @@ final readonly class Asn1Element
         return $unusedAreZero ? $unused : null;
     }
 
-    /** An OCTET STRING's octets. */
+    /** Returns the raw bytes of an OCTET STRING, or null if another type. */
     public function octets(): ?string
     {
         return $this->is(type: Asn1Type::OCTET_STRING) ? $this->content : null;
     }
 
-    /** A UTF8String, PrintableString or IA5String, checked against its type's characters, and holding no NUL, which no name kept as text holds. */
+    /** Returns a UTF8String, PrintableString, or IA5String after checking its character set and rejecting NUL bytes. */
     public function text(): ?string
     {
         $fits = match (true) {
@@ -224,9 +223,8 @@ final readonly class Asn1Element
     }
 
     /**
-     * A UTCTime or GeneralizedTime to the second in UTC, as RFC 5280 writes
-     * them, as Unix seconds: UTCTime through 2049, GeneralizedTime from 2050
-     * (§4.1.2.5).
+     * Parses a UTCTime (through 2049) or GeneralizedTime (from 2050 onward) in
+     * UTC to Unix seconds (RFC 5280 §4.1.2.5), or returns null if invalid.
      */
     public function time(): ?int
     {
@@ -271,7 +269,7 @@ final readonly class Asn1Element
         return $time === false ? null : $time;
     }
 
-    /** One element at `$offset` of `$der`, moving `$offset` past it; null when it is not strict DER. */
+    /** Parses one strict DER element at `$offset` and advances `$offset`, or returns null if invalid. */
     private static function readAt(string $der, int &$offset): ?self
     {
         $total = strlen(string: $der);
@@ -282,14 +280,14 @@ final readonly class Asn1Element
         $identifier = ord(character: $der[$offset]);
         $firstLengthOctet = ord(character: $der[$offset + 1]);
         $offset += 2;
-        // Tag numbers of 31 and over take more octets; nothing read here uses them.
+        // High-tag-number form (tags >= 31) is not used by any format parsed here.
         if (($identifier & 0x1F) === 0x1F) {
             return null;
         }
         $length = $firstLengthOctet;
         if ($firstLengthOctet >= 0x80) {
             $lengthOctets = $firstLengthOctet & 0x7F;
-            // 0x80 is BER's indefinite length; a leading zero octet is not minimal.
+            // 0x80 is BER indefinite length; a leading zero byte is non-minimal.
             $lengthReadable =
                 $lengthOctets > 0
                 && $lengthOctets <= 4
@@ -329,7 +327,7 @@ final readonly class Asn1Element
         );
     }
 
-    /** The unsigned bytes of non-negative, canonical INTEGER content; null for negative or padded content. */
+    /** Returns unsigned bytes for a non-negative canonical INTEGER, or null if negative or over-padded. */
     private static function unsignedInteger(string $content): ?string
     {
         $length = strlen(string: $content);

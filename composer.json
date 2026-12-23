@@ -1,6 +1,6 @@
 {
   "name": "zanhosting/zancrypto",
-  "description": "ASN.1, PEM, OpenSSL and libsodium signing, JOSE ECDSA, SPKI and X.509 helpers for PHP.",
+  "description": "ASN.1, PEM, OpenSSL and libsodium signing, JOSE ECDSA, SPKI, and X.509 helpers for PHP.",
   "homepage": "https://zanhosting.com/",
   "type": "library",
   "license": "Apache-2.0",

@@ -6,11 +6,11 @@ namespace ZanHosting\ZanCrypto\x509;
 
 use ZanHosting\ZanCrypto\x509\_enum\X509RevocationReason;
 
-/** One revoked certificate a revocation list names. */
+/** Single revoked certificate entry inside a CRL. */
 final readonly class X509RevokedCertificate
 {
     public function __construct(
-        /** The serial number's unsigned big-endian bytes. */
+        /** Serial number as unsigned big-endian bytes. */
         public string $serial,
         /** Unix seconds. */ public int $revokedAt,
         public X509RevocationReason $reason,

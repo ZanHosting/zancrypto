@@ -7,36 +7,34 @@ namespace ZanHosting\ZanCrypto\_enum;
 use function array_find;
 
 /**
- * Two signatures over one JWS signing input, each made with its own key,
- * so that forging a token needs both algorithms broken: a pure ML-DSA-87
- * signature and an Ed25519 one, each with an empty context, as
- * Algo::ML_DSA_87 and Algo::EdDSA make them alone.
+ * Dual-signature algorithm over a single JWS signing input, using two
+ * independent keys so forging a token requires breaking both: pure ML-DSA-87
+ * and Ed25519, each with an empty context (matching Algo::ML_DSA_87 and
+ * Algo::EdDSA standalone).
  *
- * The pair is not a registered algorithm, so its JOSE name is a
- * collision-resistant name under our own domain (RFC 7515 §4.1.1). The
- * IETF's composite of ML-DSA-87 for JOSE (draft-ietf-jose-pq-composite-sigs,
- * ML-DSA-87-ES384) pairs it with ECDSA P-384 and signs the ML-DSA part with
- * a context string, which PHP's openssl_verify() cannot pass, so PHP
- * could not check it. The bytes are laid out as RFC 10073 lays out a
- * composite: the signature is the ML-DSA-87 signature, then the Ed25519
- * one; the key, an AKP key (RFC 9964), is the ML-DSA-87 public key, then
- * the Ed25519 one. Both have fixed lengths, so each part is found by
- * position.
+ * Because this pair is not a registered JOSE algorithm, it uses a
+ * collision-resistant name under our own domain (RFC 7515 §4.1.1). The IETF's
+ * composite draft (`draft-ietf-jose-pq-composite-sigs`, ML-DSA-87-ES384)
+ * pairs ML-DSA-87 with ECDSA P-384 and signs with a context string that PHP's
+ * `openssl_verify()` cannot pass. Bytes follow the composite layout of
+ * RFC 10073: ML-DSA-87 signature followed by Ed25519 signature; the AKP key
+ * (RFC 9964) stores the ML-DSA-87 public key followed by the Ed25519 public
+ * key. Both components have fixed lengths, so splitting is positional.
  *
- * The header that names the pair is part of what both signatures sign,
- * so neither half checks as a token of its own. Never stored.
+ * Both signatures cover the header naming this pair, so neither half verifies
+ * as a standalone token. Never stored in the database.
  */
 enum AlgoPair
 {
     case ML_DSA_87_ED25519;
 
-    /** The name in a token's `alg` and a key's `alg`. */
+    /** Returns the algorithm name used in a token's and key's `alg` header. */
     public function joseName(): string
     {
         return match ($this) { self::ML_DSA_87_ED25519 => 'https://zanhosting.com/jose/ML-DSA-87+Ed25519' };
     }
 
-    /** The case JOSE names `$name`; null for any other name. */
+    /** Returns the case matching JOSE name `$name`, or null if unknown. */
     public static function tryFromJoseName(mixed $name): ?self
     {
         return array_find(
@@ -48,43 +46,43 @@ enum AlgoPair
         );
     }
 
-    /** The algorithm of the first signature and the first public key. */
+    /** Returns the algorithm of the first signature and public key. */
     public function first(): Algo
     {
         return match ($this) { self::ML_DSA_87_ED25519 => Algo::ML_DSA_87 };
     }
 
-    /** The algorithm of the second signature and the second public key. */
+    /** Returns the algorithm of the second signature and public key. */
     public function second(): Algo
     {
         return match ($this) { self::ML_DSA_87_ED25519 => Algo::EdDSA };
     }
 
-    /** The first signature's length in bytes (FIPS 204 Table 2). */
+    /** Returns the first signature's byte length (FIPS 204 Table 2). */
     public function firstSignatureLength(): int
     {
         return match ($this) { self::ML_DSA_87_ED25519 => 4627 };
     }
 
-    /** The second signature's length in bytes (RFC 8032). */
+    /** Returns the second signature's byte length (RFC 8032). */
     public function secondSignatureLength(): int
     {
         return match ($this) { self::ML_DSA_87_ED25519 => 64 };
     }
 
-    /** The first public key's length in bytes (FIPS 204 Table 2). */
+    /** Returns the first public key's byte length (FIPS 204 Table 2). */
     public function firstPublicKeyLength(): int
     {
         return match ($this) { self::ML_DSA_87_ED25519 => 2592 };
     }
 
-    /** The second public key's length in bytes (RFC 8032). */
+    /** Returns the second public key's byte length (RFC 8032). */
     public function secondPublicKeyLength(): int
     {
         return match ($this) { self::ML_DSA_87_ED25519 => 32 };
     }
 
-    /** The key type a key set lists the pair's keys under (RFC 9964). */
+    /** Returns the JWK `kty` value used for this pair's keys (RFC 9964). */
     public function jwtKeyType(): string
     {
         return 'AKP';

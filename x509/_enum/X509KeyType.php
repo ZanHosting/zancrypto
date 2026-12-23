@@ -19,10 +19,9 @@ use const OPENSSL_KEYTYPE_EC;
 use const OPENSSL_KEYTYPE_RSA;
 
 /**
- * The keys zancrypto's X.509 makes, signs with and accepts: RSA of three
- * sizes, the P-256, P-384 and P-521 curves, and ML-DSA (FIPS 204) at its
- * three levels. Anything else, Ed25519 and SLH-DSA among them, has no
- * case, so a key of it is unsupported wherever one is read.
+ * Key types supported by zancrypto's X.509 helpers: RSA (2048/3072/4096),
+ * ECDSA (P-256/P-384/P-521), and ML-DSA (FIPS 204). Other types such as
+ * Ed25519 or SLH-DSA have no enum case and are treated as unsupported.
  */
 enum X509KeyType: int implements SameInEveryLanguage
 {
@@ -67,7 +66,7 @@ enum X509KeyType: int implements SameInEveryLanguage
         };
     }
 
-    /** An ML-DSA public key's length in bytes (FIPS 204 Table 2); null for any other key. */
+    /** ML-DSA public key byte length (FIPS 204 Table 2), or null for other key types. */
     public function mlDsaPublicKeyLength(): ?int
     {
         return match ($this) {
@@ -78,7 +77,7 @@ enum X509KeyType: int implements SameInEveryLanguage
         };
     }
 
-    /** The identifier that names an ML-DSA key and its signatures; null for any other key. */
+    /** OID identifying an ML-DSA key and its signatures, or null for other key types. */
     public function mlDsaOid(): ?X509Oid
     {
         return match ($this) {
@@ -90,9 +89,8 @@ enum X509KeyType: int implements SameInEveryLanguage
     }
 
     /**
-     * The digest that matches the key's own strength: SHA-384 from RSA
-     * 4096 and P-384 up, which are stronger than SHA-256's 128 bits;
-     * PURE for ML-DSA, which has none to choose.
+     * Default digest matched to the key's strength: SHA-384 from RSA-4096 and
+     * P-384 upward (exceeding SHA-256's 128-bit strength), and PURE for ML-DSA.
      */
     public function defaultDigest(): X509Digest
     {
@@ -104,20 +102,18 @@ enum X509KeyType: int implements SameInEveryLanguage
         };
     }
 
-    /** Whether this key signs over `$digest`: an ML-DSA key only PURE, an RSA or EC key only a SHA digest. */
+    /** Returns true if this key type can sign with `$digest` (ML-DSA uses only PURE; RSA/EC use SHA digests). */
     public function signsOver(X509Digest $digest): bool
     {
         return $this->isMlDsa() === ($digest === X509Digest::PURE);
     }
 
     /**
-     * The digest a signature by this key is made over, when `$asked` was
-     * asked for (by a profile, a default, or nothing). An ML-DSA key
-     * always signs pure, whatever was asked, because a profile's digest
-     * applies to every authority it is used with and pure ML-DSA takes no
-     * other. An RSA or EC key signs over what was asked, or over its own
-     * default when nothing, or PURE, was. A caller that chose a digest
-     * explicitly checks it with signsOver() first.
+     * Resolves the effective digest when `$asked` comes from a profile or
+     * default. ML-DSA always uses `PURE` because profiles span multiple CA
+     * types; RSA/EC keys use `$asked`, or fall back to `defaultDigest()` when
+     * null or `PURE`. Callers requesting an explicit digest should validate
+     * with `signsOver()` first.
      */
     public function digestFor(?X509Digest $asked): X509Digest
     {
@@ -129,7 +125,7 @@ enum X509KeyType: int implements SameInEveryLanguage
             : $asked;
     }
 
-    /** A new private key of this type. */
+    /** Generates a new private key of this type. */
     public function newPrivateKey(): OpenSSLAsymmetricKey
     {
         $options = match ($this) {
@@ -152,7 +148,7 @@ enum X509KeyType: int implements SameInEveryLanguage
         );
     }
 
-    /** The AlgorithmIdentifier of a signature this key makes over `$digest`, DER. */
+    /** Returns the DER AlgorithmIdentifier for signatures made by this key over `$digest`. */
     public function signatureAlgorithm(X509Digest $digest): string
     {
         $mlDsa = $this->mlDsaOid();
@@ -184,7 +180,7 @@ enum X509KeyType: int implements SameInEveryLanguage
             X509Digest::SHA512 => X509Oid::SHA512_WITH_RSA,
             X509Digest::PURE => throw new LogicException(),
         };
-        // RSA's signature algorithms carry an explicit NULL parameter (RFC 4055 §5).
+        // RSA signature algorithms require an explicit NULL parameter (RFC 4055 §5).
         return Asn1::sequence(
             Asn1::objectIdentifier(dotted: $rsa->value),
             Asn1::null(),
@@ -192,11 +188,10 @@ enum X509KeyType: int implements SameInEveryLanguage
     }
 
     /**
-     * A new ML-DSA key. PHP's OpenSSL extension cannot make one, but
-     * OpenSSL opens a private key given as its 32-byte seed alone (RFC
-     * 9881 §6, the seed form of PKCS #8), from which FIPS 204 derives the
-     * whole key. So the seed is drawn from PHP's CSPRNG and handed to
-     * OpenSSL in that form.
+     * Generates a new ML-DSA key from a random 32-byte seed. PHP's OpenSSL
+     * extension cannot generate ML-DSA keys directly, so we wrap a CSPRNG
+     * seed in RFC 9881 §6 PKCS #8 seed form, from which FIPS 204 derives the
+     * full key.
      */
     private function newMlDsaKey(): OpenSSLAsymmetricKey
     {
@@ -207,10 +202,9 @@ enum X509KeyType: int implements SameInEveryLanguage
     }
 
     /**
-     * The ML-DSA key of this level whose 32-byte seed is `$seed` (FIPS
-     * 204's ξ), handed to OpenSSL in the seed form of PKCS #8: the same
-     * seed always gives the same key, and OpenSSL refuses a seed of another
-     * length. The caller keeps and wipes the seed.
+     * Derives the ML-DSA key for this level from its 32-byte seed (FIPS 204
+     * ξ) using PKCS #8 seed form. Deterministic for a given seed; OpenSSL
+     * rejects other lengths. Callers are responsible for wiping `$seed`.
      */
     public function mlDsaKeyFromSeed(
         #[SensitiveParameter] string $seed,

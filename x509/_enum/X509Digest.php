@@ -9,10 +9,9 @@ use const OPENSSL_ALGO_SHA384;
 use const OPENSSL_ALGO_SHA512;
 
 /**
- * The hash a signature is made over. An ML-DSA signature has no separate
- * hash to choose: X.509 uses pure ML-DSA, which takes the whole signed
- * message and hashes it inside the algorithm (RFC 9881 §3), so a
- * certificate an ML-DSA key signs is recorded with PURE.
+ * Digest algorithm used for an X.509 signature. ML-DSA uses pure ML-DSA
+ * (hashing the full message internally per RFC 9881 §3) and has no separate
+ * hash choice, so ML-DSA signatures use `PURE`.
  */
 enum X509Digest: int
 {
@@ -22,9 +21,9 @@ enum X509Digest: int
     case PURE = 4;
 
     /**
-     * What `openssl_sign` and `openssl_verify` take for it. For PURE that
-     * is 0, which hands OpenSSL no digest, so it signs the message itself
-     * with an empty context, as pure ML-DSA in X.509 requires.
+     * Algorithm constant passed to `openssl_sign` and `openssl_verify`. For
+     * `PURE` this is `0`, passing no separate digest so OpenSSL signs the
+     * raw message with an empty context as pure ML-DSA requires.
      */
     public function opensslAlgorithm(): int
     {

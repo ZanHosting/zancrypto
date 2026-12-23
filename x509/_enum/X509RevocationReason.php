@@ -5,9 +5,8 @@ declare(strict_types=1);
 namespace ZanHosting\ZanCrypto\x509\_enum;
 
 /**
- * Why a certificate was revoked, as a CRL says it (RFC 5280 §5.3.1's
- * CRLReason). A hold, which can be taken back, is left out: a revocation
- * here is final.
+ * CRL revocation reasons (RFC 5280 §5.3.1 `CRLReason`). `certificateHold` is
+ * omitted because revocations here are permanent.
  */
 enum X509RevocationReason: int
 {
@@ -20,9 +19,9 @@ enum X509RevocationReason: int
     case PRIVILEGE_WITHDRAWN = 9;
 
     /**
-     * The reasons a certificate that is no authority is revoked for, as the
-     * CA/Browser Forum's baseline requirements allow: an authority's
-     * compromise is an authority's.
+     * Revocation reasons permitted for end-entity certificates under
+     * CA/Browser Forum Baseline Requirements (`AUTHORITY_COMPROMISE` applies
+     * only to CA certificates).
      *
      * @return list<self>
      */
@@ -39,9 +38,9 @@ enum X509RevocationReason: int
     }
 
     /**
-     * The reasons an authority is revoked for, as the CA/Browser Forum's
-     * baseline requirements allow: a privilege withdrawn is a
-     * certificate's.
+     * Revocation reasons permitted for CA certificates under CA/Browser Forum
+     * Baseline Requirements (`PRIVILEGE_WITHDRAWN` applies only to end-entity
+     * certificates).
      *
      * @return list<self>
      */

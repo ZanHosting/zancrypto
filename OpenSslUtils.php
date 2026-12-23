@@ -30,23 +30,22 @@ use const OPENSSL_KEYTYPE_RSA;
 
 final class OpenSslUtils
 {
-    /** An Ed25519 SPKI DER is this fixed prefix, then the 32-byte key (RFC 8410). */
+    /** Fixed SPKI DER prefix preceding the 32-byte raw Ed25519 public key (RFC 8410). */
     public const string ED25519_SPKI_PREFIX = "\x30\x2a\x30\x05\x06\x03\x2b\x65\x70\x03\x21\x00";
 
-    /** A raw 32-byte Ed25519 public key as PEM. */
+    /** Encodes a raw 32-byte Ed25519 public key as PEM. */
     public static function ed25519PemPub(string $publicKey): string
     {
         return self::der2PemPub(der: self::ED25519_SPKI_PREFIX . $publicKey);
     }
 
     /**
-     * An ML-KEM-1024 SPKI DER is this fixed prefix, then the 1,568-byte
-     * encapsulation key (RFC 9935, OID 2.16.840.1.101.3.4.4.3), as OpenSSL
-     * 3.5 writes it.
+     * Fixed SPKI DER prefix preceding the 1,568-byte ML-KEM-1024 encapsulation
+     * key (RFC 9935, OID `2.16.840.1.101.3.4.4.3`), matching OpenSSL 3.5 output.
      */
     public const string ML_KEM_1024_SPKI_PREFIX = "\x30\x82\x06\x32\x30\x0b\x06\x09\x60\x86\x48\x01\x65\x03\x04\x04\x03\x03\x82\x06\x21\x00";
 
-    /** A raw 1,568-byte ML-KEM-1024 encapsulation key (FIPS 203) as PEM. */
+    /** Encodes a raw 1,568-byte ML-KEM-1024 encapsulation key (FIPS 203) as PEM. */
     public static function mlKem1024PemPub(string $encapsulationKey): string
     {
         return self::der2PemPub(
@@ -54,7 +53,7 @@ final class OpenSslUtils
         );
     }
 
-    /** The raw 32-byte Ed25519 key of an SPKI DER; null when it is no Ed25519 key. */
+    /** Extracts the raw 32-byte Ed25519 key from SPKI DER, or returns null if it is not an Ed25519 key. */
     public static function ed25519FromDer(string $der): ?string
     {
         $isEd25519 =
@@ -83,11 +82,10 @@ final class OpenSslUtils
     }
 
     /**
-     * DER, or its base64 when `$isRawBytes` is false, as a PEM block of
-     * `$type`. With `$wipesCopies`, for a private key, the copies of the
-     * key made here on the way (its base64 and its lines) are wiped
-     * before they are freed; the caller wipes the DER it gave and the PEM
-     * it is handed.
+     * Encodes DER bytes (or base64 when `$isRawBytes` is false) as a PEM block
+     * labeled `$type`. When `$wipesCopies` is true (used for private keys),
+     * intermediate base64 buffers created here are zeroed before returning;
+     * callers remain responsible for wiping the input DER and returned PEM.
      */
     private static function der2Pem(
         #[SensitiveParameter] string $der,
@@ -101,11 +99,11 @@ final class OpenSslUtils
             length: 64,
             separator: "\n",
         );
-        // Every line ends with a line break, the last one too (RFC 7468), so blocks join into a chain.
+        // Terminate every line including the last (RFC 7468) so blocks concatenate cleanly into chains.
         $pem = "-----BEGIN {$type}-----\n{$body}-----END {$type}-----\n";
         if ($wipesCopies) {
             sodium_memzero(string: $body);
-            // Base64 that was given is the caller's own string, which only the caller can wipe.
+            // Caller-supplied base64 cannot be wiped here; only the caller can clear it.
             if ($isRawBytes) {
                 sodium_memzero(string: $base64);
             }
@@ -140,7 +138,7 @@ final class OpenSslUtils
                 'private_key_type' => OPENSSL_KEYTYPE_EC,
                 'curve_name' => 'secp384r1',
             ],
-            // RSA-4096: a classical key we make is no weaker.
+            // Use RSA-4096 so newly generated classical keys stay strong.
             Algo::RS256 => [
                 'private_key_bits' => 4096,
                 'private_key_type' => OPENSSL_KEYTYPE_RSA,
@@ -205,10 +203,10 @@ final class OpenSslUtils
     }
 
     /**
-     * A new ML-DSA key, made via X509KeyType (PHP cannot make one
-     * itself; see X509KeyType): the private key as PKCS #8 DER in the
-     * seed form (RFC 9881 §6, what RFC 9964's `priv` holds), and the raw
-     * public key, as a JWK's `pub` holds it.
+     * Generates an ML-DSA key pair via X509KeyType (since PHP's OpenSSL
+     * extension cannot generate ML-DSA directly): returns the private key as
+     * seed-form PKCS #8 DER (RFC 9881 §6, matching RFC 9964's `priv`) and the
+     * raw public key (matching a JWK's `pub`).
      *
      * @return array{secret: string, public: string}
      */

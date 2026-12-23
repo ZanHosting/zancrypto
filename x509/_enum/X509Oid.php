@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace ZanHosting\ZanCrypto\x509\_enum;
 
-/** The object identifiers zancrypto's X.509 writes and recognizes, by their dotted form. */
+/** Dotted OIDs written and recognized by zancrypto's X.509 helpers. */
 enum X509Oid: string
 {
     // Name attributes (X.520), and PKCS #9's email address.
@@ -15,7 +15,7 @@ enum X509Oid: string
     case ORGANIZATION = '2.5.4.10';
     case UNIT = '2.5.4.11';
     case EMAIL = '1.2.840.113549.1.9.1';
-    /** A signing request's attribute holding the extensions it asks for (PKCS #9). */
+    /** PKCS #9 CSR attribute carrying requested X.509 extensions. */
     case EXTENSION_REQUEST = '1.2.840.113549.1.9.14';
 
     // Keys.
@@ -24,8 +24,7 @@ enum X509Oid: string
     case CURVE_P256 = '1.2.840.10045.3.1.7';
     case CURVE_P384 = '1.3.132.0.34';
     case CURVE_P521 = '1.3.132.0.35';
-    // ML-DSA (FIPS 204) names both the key and its signature by one
-    // identifier, with no parameters (RFC 9881).
+    // ML-DSA (FIPS 204) uses a single parameterless OID for both keys and signatures (RFC 9881).
     case ML_DSA_44 = '2.16.840.1.101.3.4.3.17';
     case ML_DSA_65 = '2.16.840.1.101.3.4.3.18';
     case ML_DSA_87 = '2.16.840.1.101.3.4.3.19';
@@ -53,6 +52,6 @@ enum X509Oid: string
     // Extended key usages.
     case SERVER_AUTHENTICATION = '1.3.6.1.5.5.7.3.1';
     case CLIENT_AUTHENTICATION = '1.3.6.1.5.5.7.3.2';
-    /** Any purpose at all (RFC 5280 §4.2.1.12). */
+    /** Wildcard extended key usage allowing any purpose (RFC 5280 §4.2.1.12). */
     case ANY_KEY_PURPOSE = '2.5.29.37.0';
 }

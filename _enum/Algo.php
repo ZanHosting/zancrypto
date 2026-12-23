@@ -14,13 +14,13 @@ use const OPENSSL_ALGO_SHA256;
 use const OPENSSL_ALGO_SHA384;
 
 /**
- * A signature algorithm as JOSE and COSE name it. The ML-DSA cases are
- * pure ML-DSA with an empty context (FIPS 204 Algorithm 2), as RFC 9964
- * defines them for JOSE and COSE; their keys are of type "AKP".
+ * Signature algorithm identifiers as named by JOSE and COSE. The ML-DSA cases
+ * represent pure ML-DSA with an empty context (FIPS 204 Algorithm 2), defined
+ * for JOSE and COSE in RFC 9964 with key type `"AKP"`.
  *
- * Stored as its integer value. A row holding an ML-DSA or ES384 case cannot
- * be read by code older than those cases, so callers should gate issuing or
- * accepting them until every reader supports them.
+ * Stored as integer values. Rows holding ML-DSA or ES384 values cannot be
+ * read by older code, so gate issuing or accepting them until all readers
+ * support those cases.
  */
 enum Algo: int
 {
@@ -35,7 +35,7 @@ enum Algo: int
     case ML_DSA_65 = 65;
     case ML_DSA_87 = 87;
 
-    /** The name JOSE gives it, in a token's `alg` and a key's `alg` (case-sensitive, RFC 7515 §4.1.1). */
+    /** Case-sensitive JOSE algorithm name used in a token's and key's `alg` header (RFC 7515 §4.1.1). */
     public function joseName(): string
     {
         return match ($this) {
@@ -49,7 +49,7 @@ enum Algo: int
         };
     }
 
-    /** The case JOSE names `$name`; null for any other name. */
+    /** Returns the case matching JOSE name `$name`, or null if unknown. */
     public static function tryFromJoseName(mixed $name): ?self
     {
         return array_find(
@@ -105,9 +105,8 @@ enum Algo: int
     }
 
     /**
-     * The length in bytes of one coordinate of an ECDSA key's point, and
-     * of each half of its JOSE signature (RFC 7518 §3.4); null for the
-     * others.
+     * Byte length of one ECDSA coordinate and of each half (`r` or `s`) of
+     * its JOSE signature (RFC 7518 §3.4), or null for non-ECDSA algorithms.
      */
     public function ecCoordinateLength(): ?int
     {
@@ -118,7 +117,7 @@ enum Algo: int
         };
     }
 
-    /** The length in bytes of an ECDSA signature as JOSE holds it, R and S each at the curve's coordinate length. */
+    /** Byte length of a JOSE ECDSA signature (`r || s`, each at the curve's coordinate length). */
     public function joseEcdsaSignatureLength(): int
     {
         return match ($this) {
@@ -131,9 +130,9 @@ enum Algo: int
     }
 
     /**
-     * What `openssl_sign` and `openssl_verify` take for it: SHA-256 for
-     * ES256 and RS256, SHA-384 for ES384, and for ML-DSA no digest (0),
-     * so OpenSSL signs the message itself with an empty context.
+     * Digest constant passed to `openssl_sign` and `openssl_verify`: SHA-256
+     * for ES256/RS256, SHA-384 for ES384, and 0 (no digest) for ML-DSA so
+     * OpenSSL signs the message directly with an empty context.
      */
     public function opensslDigest(): int
     {
@@ -147,7 +146,7 @@ enum Algo: int
         };
     }
 
-    /** The X.509 key type of an ML-DSA algorithm, which makes and reads its keys; null for the others. */
+    /** Corresponding X.509 key type for ML-DSA algorithms, or null for others. */
     public function mlDsaKeyType(): ?X509KeyType
     {
         return match ($this) {
@@ -158,7 +157,7 @@ enum Algo: int
         };
     }
 
-    /** The ML-DSA algorithm of an X.509 key type; null for a key of any other type. */
+    /** Returns the ML-DSA algorithm matching an X.509 key type, or null for other types. */
     public static function forMlDsaKeyType(?X509KeyType $type): ?self
     {
         return match ($type) {
@@ -169,13 +168,13 @@ enum Algo: int
         };
     }
 
-    /** The public key's length in bytes for an ML-DSA algorithm (FIPS 204 Table 2); null for the others. */
+    /** Public key byte length for an ML-DSA algorithm (FIPS 204 Table 2), or null for others. */
     public function mlDsaPublicKeyLength(): ?int
     {
         return $this->mlDsaKeyType()?->mlDsaPublicKeyLength();
     }
 
-    /** The object identifier of an ML-DSA algorithm's keys and signatures (RFC 9881); null for the others. */
+    /** OID identifying an ML-DSA algorithm's keys and signatures (RFC 9881), or null for others. */
     public function mlDsaOid(): ?X509Oid
     {
         return $this->mlDsaKeyType()?->mlDsaOid();

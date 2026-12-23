@@ -18,23 +18,22 @@ use function count;
 use function strlen;
 
 /**
- * An X.509 certificate (RFC 5280): sign() writes a v3 one, read() reads
- * one strictly. Reading interprets the extensions a certificate authority
- * needs (basic constraints, key usage and purposes, alternative names,
- * name constraints, key identifiers) and refuses a certificate when one of
- * them, or another it knows, is malformed, or when an extension it does
- * not know is critical, as RFC 5280 §4.2 requires. A certificate whose
- * public key is of a type zancrypto does not support still reads, with a
- * key that has no type, so whoever reads it decides.
+ * X.509 certificate (RFC 5280): `sign()` writes a v3 certificate and `read()`
+ * parses strictly. Parsing interprets CA-relevant extensions (basic
+ * constraints, key usage and extended key usage, alternative names, name
+ * constraints, and key identifiers) and rejects certificates when any known
+ * extension is malformed or any unknown extension is marked critical
+ * (RFC 5280 §4.2). Certificates with unsupported public key types still parse,
+ * with `$publicKey->type` set to null so callers can decide how to handle them.
  */
 final readonly class X509Certificate
 {
-    /** The extensions read() checks the shape of, beside those it interprets. */
+    /** Extensions whose structure `read()` validates even without interpreting them. */
     private const array CHECKED = [
         X509Oid::AUTHORITY_KEY_IDENTIFIER->value => true,
     ];
 
-    /** The longest serial number RFC 5280 allows, in octets. */
+    /** Maximum serial number length allowed by RFC 5280, in bytes. */
     private const int LONGEST_SERIAL = 20;
 
     /**
@@ -44,38 +43,39 @@ final readonly class X509Certificate
      */
     private function __construct(
         public string $der,
-        /** The to-be-signed part, DER: what the signature covers. */
+        /** DER-encoded tbsCertificate bytes covered by the signature. */
         public string $tbsDer,
-        /** The serial number's unsigned big-endian bytes. */
+        /** Serial number as unsigned big-endian bytes. */
         public string $serial,
         public X509Name $issuer,
         public X509Name $subject,
         /** Unix seconds. */ public int $notBefore,
         /** Unix seconds. */ public int $notAfter,
         public X509PublicKey $publicKey,
-        /** Whether its key is an authority's. */ public bool $isAuthority,
-        /** How many authorities may come below it; null for no limit, or for no authority. */
+        /** Whether this certificate belongs to a certificate authority. */ public bool $isAuthority,
+        /** Maximum subordinate CA depth; null if unlimited or not a CA. */
         public ?int $pathLength,
-        /** The names it is for beside its subject. */
+        /** Subject alternative names in addition to the subject DN. */
         public array $alternativeNames,
-        /** The names it, and every authority below it, may certify; none for an authority without the extension. */
+        /** Names this CA and its subordinates may certify; unrestricted if extension is absent. */
         public X509NameConstraints $nameConstraints,
         public ?string $subjectKeyIdentifier,
-        /** What its key may do; null when it names nothing, which limits nothing. */
+        /** Permitted key usages; null if the extension is absent (unrestricted). */
         public ?array $keyUsages,
-        /** What its key may be used for beyond its key usage, by the purposes' dotted identifiers; empty for anything. */
+        /** Extended key usage OIDs; empty if unrestricted. */
         public array $keyPurposes,
-        /** @var list<string> Where its revocation lists are, as its CRL distribution points name them by URI; empty for none. */
+        /** @var list<string> CRL distribution point URIs; empty if none are listed. */
         public array $revocationListAddresses,
         private Asn1Element $signatureAlgorithm,
         private string $signature,
     ) {}
 
     /**
-     * A certificate for `$subjectKey`, signed by the issuer's private key.
-     * For a self-signed one, the issuer is the subject and the key its own.
+     * Signs a v3 certificate for `$subjectKey` using the issuer's private key.
+     * For a self-signed certificate, pass the same DN for issuer and subject
+     * and the subject's own private key.
      *
-     * @param string $serial Unsigned big-endian bytes: positive, at most 20 octets.
+     * @param string $serial Positive unsigned big-endian bytes (at most 20 bytes).
      * @param list<X509Extension> $extensions
      */
     public static function sign(
@@ -108,7 +108,7 @@ final readonly class X509Certificate
             $subject->der,
             $subjectKey->der,
         ];
-        // An empty extensions list is left out: RFC 5280 wants at least one when it is there.
+        // Omit empty extensions field: RFC 5280 requires at least one extension when present.
         if ($extensions !== []) {
             $encoded = [];
             foreach ($extensions as $extension) {
@@ -133,14 +133,14 @@ final readonly class X509Certificate
         );
     }
 
-    /** A certificate, DER; null when it is not one, strictly. */
+    /** Parses a DER-encoded certificate strictly, or returns null if invalid. */
     public static function read(string $der): ?self
     {
         $read = self::readOrFailure(der: $der);
         return $read instanceof self ? $read : null;
     }
 
-    /** A certificate, DER, or the first check it fails, for whoever says why it was refused. */
+    /** Parses a DER-encoded certificate strictly, or returns the first validation failure encountered. */
     public static function readOrFailure(string $der): self|X509ReadFailure
     {
         $certificate = Asn1Element::read(der: $der);
@@ -159,7 +159,7 @@ final readonly class X509Certificate
         if ($signature === null || $fields === null) {
             return X509ReadFailure::NOT_A_CERTIFICATE;
         }
-        // A v1 certificate has no version field; v2 and v3 have [0], which DER never writes for v1, its default.
+        // v1 certificates omit the version field; v2 and v3 use [0], which DER forbids encoding for default v1.
         $version = 0;
         if (isset($fields[0]) && $fields[0]->isContext(tagNumber: 0)) {
             $versionParts = $fields[0]->children();
@@ -202,7 +202,7 @@ final readonly class X509Certificate
             ),
             version: $version,
         );
-        // At most 20 octets (RFC 5280 §4.1.2.2); a serial of 0, which some old roots still carry, reads, as the RFC asks of whoever reads certificates.
+        // At most 20 bytes (RFC 5280 §4.1.2.2); accept serial 0 for compatibility with legacy root certificates as the RFC recommends.
         if (
             $serial === null
             || strlen(string: $serial) > self::LONGEST_SERIAL
@@ -279,7 +279,7 @@ final readonly class X509Certificate
                     $understood = $keyIdentifier !== null;
                     break;
                 default:
-                    // One it checks the shape of, or one it does not know, which may be skipped only when not critical.
+                    // Extensions whose structure we check, or unknown extensions (allowed only when non-critical).
                     if (!isset(self::CHECKED[$oid]) && $extension->critical) {
                         return X509ReadFailure::UNKNOWN_CRITICAL_EXTENSION;
                     }
@@ -325,7 +325,7 @@ final readonly class X509Certificate
         );
     }
 
-    /** Whether `$issuerKey` signed it. */
+    /** Returns true if this certificate's signature verifies under `$issuerKey`. */
     public function signedWith(X509PublicKey $issuerKey): bool
     {
         return X509Signature::verify(
@@ -336,17 +336,16 @@ final readonly class X509Certificate
         );
     }
 
-    /** The digest its signature is made over; null for an algorithm zancrypto does not support. */
+    /** Returns the digest used for this certificate's signature, or null if the algorithm is unsupported. */
     public function signatureDigest(): ?X509Digest
     {
         return X509Signature::digestOf(algorithm: $this->signatureAlgorithm);
     }
 
     /**
-     * The extensions of a v3 certificate's [3], by identifier, after the
-     * unique identifiers [1] and [2] a v2 or v3 certificate may hold, each
-     * at most once and in that order. Null when malformed or repeated,
-     * which RFC 5280 forbids.
+     * Parses v3 extensions `[3]` keyed by OID after any optional v2/v3 unique
+     * identifiers `[1]` and `[2]`, each appearing at most once and in order.
+     * Returns null if malformed or duplicated (forbidden by RFC 5280).
      *
      * @param list<Asn1Element> $rest
      *

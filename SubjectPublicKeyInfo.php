@@ -8,9 +8,8 @@ use ZanHosting\ZanCrypto\_enum\Algo;
 use function strlen;
 
 /**
- * A public key as X.509 SubjectPublicKeyInfo DER (RFC 5280 §4.1.2.7),
- * the form a PEM PUBLIC KEY block holds, built from the numbers a JWK or
- * a COSE key gives.
+ * Builds X.509 SubjectPublicKeyInfo DER (RFC 5280 §4.1.2.7)—the format inside
+ * a PEM PUBLIC KEY block—from raw JWK or COSE key material.
  */
 final class SubjectPublicKeyInfo
 {
@@ -26,7 +25,7 @@ final class SubjectPublicKeyInfo
     /** rsaEncryption. */
     private const string RSA_ENCRYPTION_OID = '1.2.840.113549.1.1.1';
 
-    /** A P-256 key from its uncompressed point (0x04, X, Y); null when it is not one. */
+    /** Encodes an uncompressed P-256 point (`0x04 || X || Y`), or returns null if invalid. */
     public static function p256(string $ecPoint): ?string
     {
         return self::ecKey(
@@ -36,7 +35,7 @@ final class SubjectPublicKeyInfo
         );
     }
 
-    /** A P-384 key from its uncompressed point (0x04, X, Y); null when it is not one. */
+    /** Encodes an uncompressed P-384 point (`0x04 || X || Y`), or returns null if invalid. */
     public static function p384(string $ecPoint): ?string
     {
         return self::ecKey(
@@ -67,9 +66,9 @@ final class SubjectPublicKeyInfo
     }
 
     /**
-     * An ML-DSA key from its raw public key, as a JWK's `pub` or a COSE
-     * key's -1 gives it: the identifier of its level with no parameters
-     * (RFC 9881 §4); null when the key is not that level's length.
+     * Encodes a raw ML-DSA public key (as found in a JWK `pub` field or COSE
+     * parameter -1) using the OID for its level with no parameters
+     * (RFC 9881 §4). Returns null if the byte length does not match.
      */
     public static function mlDsa(Algo $algo, string $publicKey): ?string
     {
@@ -86,7 +85,7 @@ final class SubjectPublicKeyInfo
         );
     }
 
-    /** An RSA key from its PKCS#1 RSAPublicKey DER (RFC 8017 §A.1.1). */
+    /** Wraps PKCS#1 RSAPublicKey DER (RFC 8017 §A.1.1) in a SubjectPublicKeyInfo. */
     public static function rsa(string $rsaPublicKey): string
     {
         return Asn1::sequence(
@@ -99,8 +98,8 @@ final class SubjectPublicKeyInfo
     }
 
     /**
-     * An RSA key's PKCS#1 RSAPublicKey DER from its modulus and exponent,
-     * each unsigned big-endian bytes.
+     * Builds PKCS#1 RSAPublicKey DER from unsigned big-endian modulus and
+     * exponent bytes.
      */
     public static function rsaPublicKey(
         string $modulus,

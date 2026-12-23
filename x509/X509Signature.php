@@ -15,11 +15,10 @@ use function openssl_sign;
 use function openssl_verify;
 
 /**
- * Signing what X.509 signs (a certificate's, a signing request's or a
- * revocation list's to-be-signed part), and checking such a signature:
- * RSA's PKCS #1 v1.5 or ECDSA, over SHA-256, -384 or -512, or pure
- * ML-DSA (RFC 9881). An algorithm of any other kind (RSASSA-PSS, SHA-1,
- * Ed25519, SLH-DSA, HashML-DSA) is not supported, and never checks.
+ * Signs and verifies X.509 tbsCertificate, CSR, and CRL payloads using RSA
+ * PKCS #1 v1.5 or ECDSA over SHA-256/SHA-384/SHA-512, or pure ML-DSA
+ * (RFC 9881). Other algorithms (RSASSA-PSS, SHA-1, Ed25519, SLH-DSA,
+ * HashML-DSA) are unsupported and always fail verification.
  */
 final class X509Signature
 {
@@ -43,10 +42,9 @@ final class X509Signature
     }
 
     /**
-     * Whether `$signature` over `$signed` is `$key`'s, by the algorithm the
-     * AlgorithmIdentifier `$algorithm` names, which must suit the key: an
-     * RSA one for an RSA key, an ECDSA one for an EC key, and for an
-     * ML-DSA key the identifier of that key's own level.
+     * Returns true if `$signature` over `$signed` verifies under `$key` using
+     * the AlgorithmIdentifier `$algorithm`. The algorithm must match the key
+     * type (RSA for RSA, ECDSA for EC, and the exact level OID for ML-DSA).
      */
     public static function verify(
         string $signed,
@@ -80,10 +78,10 @@ final class X509Signature
     }
 
     /**
-     * The digest of a supported signature algorithm, PURE for ML-DSA's;
-     * null for any other, or one written with parameters it does not take:
-     * RSA's carry a NULL parameter or none, ECDSA's and ML-DSA's none (RFC
-     * 4055 §5, RFC 5758 §3.2, RFC 9881 §2).
+     * Returns the digest for a supported signature AlgorithmIdentifier (`PURE`
+     * for ML-DSA), or null if unsupported or malformed. RSA allows NULL or
+     * omitted parameters; ECDSA and ML-DSA forbid parameters
+     * (RFC 4055 §5, RFC 5758 §3.2, RFC 9881 §2).
      */
     public static function digestOf(Asn1Element $algorithm): ?X509Digest
     {

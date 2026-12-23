@@ -14,16 +14,15 @@ use ZanHosting\ZanCrypto\x509\_enum\X509Oid;
 use function count;
 
 /**
- * A certificate signing request (PKCS #10, RFC 2986): sign() writes one
- * for a key held here, read() reads one strictly. Its own signature,
- * which proves its maker holds the key, is checked with signedBySelf()
- * before anything signs it.
+ * PKCS #10 certificate signing request (RFC 2986): `sign()` creates a CSR and
+ * `read()` parses strictly. Verify proof of possession with `signedBySelf()`
+ * before signing a certificate from it.
  */
 final readonly class X509SigningRequest
 {
     /**
-     * @param array<string, X509Extension> $extensions The extensions it asks for, by their dotted identifier.
-     * @param list<X509GeneralName>|null $alternativeNames The alternative names it asks for; null when one is of a kind zancrypto does not know, or they are malformed.
+     * @param array<string, X509Extension> $extensions Requested extensions keyed by dotted OID.
+     * @param list<X509GeneralName>|null $alternativeNames Requested SANs; null if malformed or containing an unsupported name kind.
      */
     private function __construct(
         public string $der,
@@ -36,7 +35,7 @@ final readonly class X509SigningRequest
         private string $signature,
     ) {}
 
-    /** @param list<X509Extension> $extensions What it asks its certificate to hold. */
+    /** @param list<X509Extension> $extensions Extensions requested for the issued certificate. */
     public static function sign(
         X509Name $subject,
         X509PublicKey $publicKey,
@@ -82,7 +81,7 @@ final readonly class X509SigningRequest
         );
     }
 
-    /** A signing request, DER; null when it is not one, strictly. */
+    /** Parses a DER-encoded CSR strictly, or returns null if invalid. */
     public static function read(string $der): ?self
     {
         $request = Asn1Element::read(der: $der);
@@ -121,7 +120,7 @@ final readonly class X509SigningRequest
             : X509Extension::readAlternativeNames(
                 value: $requestedNames->value,
             );
-        // Names it asks for that zancrypto cannot read do not refuse it: a signer may give the names itself.
+        // Unsupported requested SAN kinds do not reject the CSR because the CA can supply names itself.
         $wellFormed =
             $version->integerValue() === 0
             && $subject !== null
@@ -142,7 +141,7 @@ final readonly class X509SigningRequest
         );
     }
 
-    /** Whether its own key signed it, which proves its maker holds that key. */
+    /** Verifies the CSR's self-signature to prove the requester holds the private key. */
     public function signedBySelf(): bool
     {
         return X509Signature::verify(
@@ -154,8 +153,8 @@ final readonly class X509SigningRequest
     }
 
     /**
-     * The extensions an extensionRequest attribute asks for; other
-     * attributes are left alone. Null when malformed.
+     * Parses extensions from an `extensionRequest` attribute while ignoring
+     * other attributes. Returns null if malformed.
      *
      * @return array<string, X509Extension>|null
      */

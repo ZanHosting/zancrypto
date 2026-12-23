@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace ZanHosting\ZanCrypto\x509\_enum;
 
-/** Why a certificate does not read, each told apart: the first check it fails. */
+/** Reason a certificate failed parsing (reporting the first failed check). */
 enum X509ReadFailure
 {
     case NOT_DER;
@@ -20,7 +20,7 @@ enum X509ReadFailure
     case UNREAD_NAME_KIND;
     case UNKNOWN_CRITICAL_EXTENSION;
 
-    /** What it says of the certificate, as the end of a sentence about it. */
+    /** Returns the refusal clause describing this failure (suitable at the end of a sentence). */
     public function refusal(): string
     {
         return match ($this) {

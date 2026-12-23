@@ -20,19 +20,18 @@ use function substr;
 use const SORT_STRING;
 
 /**
- * DER writing (X.690's distinguished rules), the encoding X.509
- * certificates, signing requests, revocation lists and keys are made of.
- * Each function returns one whole element: its identifier, a definite and
- * minimal length, its content. Integers are canonical, a SET OF's elements
- * sorted, and times UTC as RFC 5280 writes them. Asn1Element reads, and
- * strictly.
+ * Strict DER encoder (X.690 Distinguished Encoding Rules), used for X.509
+ * certificates, signing requests, revocation lists, and keys. Each method
+ * returns a complete element with its identifier, minimal definite length, and
+ * content. Integers are canonical, SET OF elements are sorted, and timestamps
+ * use UTC as specified in RFC 5280. See Asn1Element for strict decoding.
  */
 final class Asn1
 {
     private function __construct() {}
 
     /**
-     * One element: its identifier octet, then its length and content.
+     * Encodes a single element: identifier byte, length, and content.
      *
      * @param int<0, 255> $identifier
      */
@@ -49,7 +48,7 @@ final class Asn1
         );
     }
 
-    /** A definite length: one octet below 128, else its octets after a count. */
+    /** Encodes a definite DER length: one byte below 128, or a length-of-length byte followed by big-endian bytes. */
     public static function length(int $length): string
     {
         if ($length < 0) {
@@ -61,7 +60,7 @@ final class Asn1
             return chr(codepoint: $length);
         }
         $octets = ltrim(string: pack('J', $length), characters: "\x00");
-        // The first octet's top bit says a count follows; its other seven bits are the count.
+        // High bit marks long form; the lower 7 bits give the number of length bytes that follow.
         return (
             chr(codepoint: 0x80 | (strlen(string: $octets) & 0x7F))
                 . $octets
@@ -76,7 +75,7 @@ final class Asn1
         );
     }
 
-    /** A SET OF, its elements in ascending order of their encodings, as DER requires. */
+    /** Encodes a SET OF with elements sorted in ascending byte order as required by DER. */
     public static function setOf(string ...$elements): string
     {
         sort(array: $elements, flags: SORT_STRING);
@@ -86,7 +85,7 @@ final class Asn1
         );
     }
 
-    /** An INTEGER from its unsigned big-endian bytes: canonical, and positive. */
+    /** Encodes a canonical positive INTEGER from unsigned big-endian bytes. */
     public static function integer(string $unsignedBytes): string
     {
         $bytes = ltrim(string: $unsignedBytes, characters: "\x00");
@@ -127,8 +126,8 @@ final class Asn1
     }
 
     /**
-     * A BIT STRING of whole octets, or with `$unusedBits` of its last
-     * octet unused, as a key usage's named bits are; the unused bits are 0.
+     * Encodes a BIT STRING of whole bytes, or with `$unusedBits` trailing zero
+     * bits in the final byte (for example, key usage bit lists).
      *
      * @param int<0, 7> $unusedBits
      */
@@ -153,7 +152,7 @@ final class Asn1
         return self::element(identifier: Asn1Type::NULL->value, content: '');
     }
 
-    /** An OBJECT IDENTIFIER from its dotted form, such as 2.5.4.3. */
+    /** Encodes an OBJECT IDENTIFIER from dotted notation (such as `2.5.4.3`). */
     public static function objectIdentifier(string $dotted): string
     {
         $arcs = [];
@@ -195,13 +194,13 @@ final class Asn1
     }
 
     /**
-     * A time as RFC 5280 writes it (§4.1.2.5): UTCTime through 2049,
-     * GeneralizedTime from 2050, both to the second in UTC.
+     * Encodes a UTC timestamp per RFC 5280 §4.1.2.5: UTCTime through 2049,
+     * GeneralizedTime from 2050 onward.
      */
     public static function time(int $unixSeconds): string
     {
         $year = (int)gmdate(format: 'Y', timestamp: $unixSeconds);
-        // DER writes a time with a four-digit year: a later or negative one is a broken call.
+        // DER timestamps require a four-digit year; anything outside 0–9999 is a caller bug.
         if ($year < 0 || $year > 9999) {
             throw new LogicException(
                 message: "Time {$unixSeconds} falls outside the years an ASN.1 time writes.",
@@ -220,9 +219,9 @@ final class Asn1
     }
 
     /**
-     * A context-specific EXPLICIT tag [n] around a whole element.
+     * Wraps a complete element in a context-specific EXPLICIT tag `[n]`.
      *
-     * @param int<0, 30> $tagNumber One octet holds a tag number up to 30.
+     * @param int<0, 30> $tagNumber Single-byte tags support values 0–30.
      */
     public static function explicit(int $tagNumber, string $element): string
     {
@@ -230,10 +229,10 @@ final class Asn1
     }
 
     /**
-     * A context-specific IMPLICIT tag [n] in place of an element's own
-     * identifier: `$content` is that element's content.
+     * Wraps `$content` in a context-specific IMPLICIT tag `[n]`, replacing
+     * the element's original identifier byte.
      *
-     * @param int<0, 30> $tagNumber One octet holds a tag number up to 30.
+     * @param int<0, 30> $tagNumber Single-byte tags support values 0–30.
      */
     public static function implicit(
         int $tagNumber,
@@ -246,7 +245,7 @@ final class Asn1
         );
     }
 
-    /** One arc of an OBJECT IDENTIFIER, base 128, high bit set on all but its last octet. */
+    /** Encodes one OBJECT IDENTIFIER arc in base-128 with the continuation bit set on all but the last byte. */
     private static function base128(int $value): string
     {
         $octets = chr(codepoint: $value & 0x7F);

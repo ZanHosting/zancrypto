@@ -17,19 +17,18 @@ use function trim;
 use const PREG_SET_ORDER;
 
 /**
- * PEM text read strictly (RFC 7468): every block between a BEGIN line and
- * the END line of the same label, its base64 decoded strictly. Text around
- * the blocks, such as the explanations some tools print, is passed over.
- * OpenSSL is only ever given outside PEM as encode() rebuilds it from a
- * block's DER: it takes other text, such as a file:// path, as a file to
- * read on the server.
+ * Strict PEM parser and encoder (RFC 7468): extracts every block between
+ * matching BEGIN and END lines and decodes base64 strictly, ignoring any
+ * surrounding commentary. External PEM passed to OpenSSL is always rebuilt
+ * via encode() from decoded DER, because OpenSSL otherwise interprets strings
+ * such as `file://` paths as local files.
  */
 final class Pem
 {
     private function __construct() {}
 
     /**
-     * Every block, in order; null when a block's base64 is not well formed.
+     * Returns every PEM block in order, or null if any block's base64 is invalid.
      *
      * @return list<PemBlock>|null
      */
@@ -48,7 +47,7 @@ final class Pem
                 replacement: '',
                 subject: trim(string: $body),
             );
-            // Strict base64 keeps its padding: whole groups of four.
+            // Strict base64 requires full padded groups of four characters.
             $der =
                 $base64 === null || strlen(string: $base64) % 4 !== 0
                     ? false
@@ -65,8 +64,8 @@ final class Pem
     }
 
     /**
-     * The one block a text holds, when its label is one of `$labels`; null
-     * when it holds none, more than one, or another kind.
+     * Returns the sole PEM block if its label is in `$labels`; returns null if
+     * there are zero, multiple, or differently labeled blocks.
      *
      * @param list<string> $labels
      */
@@ -84,7 +83,7 @@ final class Pem
         return $one ? $blocks[0] : null;
     }
 
-    /** A block as PEM text: its BEGIN line, its DER in base64 lines of 64, and its END line. */
+    /** Encodes a block as PEM text with 64-character base64 lines. */
     public static function encode(PemBlock $block): string
     {
         $base64 = chunk_split(

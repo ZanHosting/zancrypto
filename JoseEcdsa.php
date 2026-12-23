@@ -13,14 +13,14 @@ use function substr;
 use const STR_PAD_LEFT;
 
 /**
- * Convert between OpenSSL's ECDSA signatures (DER, a SEQUENCE of the two
- * INTEGERs r and s) and JOSE's fixed-width r || s.
+ * Converts between OpenSSL DER-encoded ECDSA signatures (a SEQUENCE of the
+ * two INTEGERs `r` and `s`) and JOSE's fixed-width `r || s` format.
  */
 final class JoseEcdsa
 {
     /**
-     * OpenSSL DER ECDSA signature → JOSE r || s, each left-padded to half
-     * of `$expectedSize`.
+     * Converts an OpenSSL DER ECDSA signature to JOSE `r || s`, left-padding
+     * each integer to half of `$expectedSize`.
      *
      * @return string Empty string on invalid input
      */
@@ -66,7 +66,7 @@ final class JoseEcdsa
     }
 
     /**
-     * JOSE r || s → OpenSSL DER ECDSA signature SEQUENCE.
+     * Converts a JOSE `r || s` signature to an OpenSSL DER SEQUENCE.
      *
      * @return string Empty string on invalid input
      */

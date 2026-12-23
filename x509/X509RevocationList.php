@@ -10,18 +10,17 @@ use ZanHosting\ZanCrypto\x509\_enum\X509Digest;
 use ZanHosting\ZanCrypto\x509\_enum\X509KeyType;
 use ZanHosting\ZanCrypto\x509\_enum\X509RevocationReason;
 
-/** An X.509 v2 certificate revocation list (RFC 5280 §5), as an authority signs it. */
+/** Signs X.509 v2 certificate revocation lists (RFC 5280 §5). */
 final class X509RevocationList
 {
     private function __construct() {}
 
     /**
-     * A revocation list naming every certificate in `$revoked`, signed by
-     * the authority's key: valid from `$thisUpdate` until `$nextUpdate`,
-     * when a newer one replaces it.
+     * Signs a CRL listing every certificate in `$revoked`, valid from
+     * `$thisUpdate` until `$nextUpdate`.
      *
      * @param list<X509RevokedCertificate> $revoked
-     * @param non-negative-int $number Grows with each list the authority signs.
+     * @param non-negative-int $number Monotonically increasing CRL sequence number.
      */
     public static function sign(
         X509Name $issuer,
@@ -41,7 +40,7 @@ final class X509RevocationList
                 Asn1::integer(unsignedBytes: $certificate->serial),
                 Asn1::time(unixSeconds: $certificate->revokedAt),
             ];
-            // An unspecified reason is left out rather than written (RFC 5280 §5.3.1).
+            // Omit the reasonCode extension when the reason is unspecified (RFC 5280 §5.3.1).
             if ($certificate->reason !== X509RevocationReason::UNSPECIFIED) {
                 $entry[] = Asn1::sequence(
                     X509Extension::revocationReason(
@@ -58,7 +57,7 @@ final class X509RevocationList
             Asn1::time(unixSeconds: $thisUpdate),
             Asn1::time(unixSeconds: $nextUpdate),
         ];
-        // An empty list leaves revokedCertificates out entirely.
+        // Omit revokedCertificates entirely when the list is empty.
         if ($entries !== []) {
             $fields[] = Asn1::sequence(...$entries);
         }

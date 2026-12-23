@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace ZanHosting\ZanCrypto\x509\_enum;
 
-/** What a certificate's key may be used for (RFC 5280 §4.2.1.3), each by its bit in the key usage extension. */
+/** X.509 key usage bits (RFC 5280 §4.2.1.3), mapped to their bit index in the extension. */
 enum X509KeyUsage: int
 {
     case DIGITAL_SIGNATURE = 0;

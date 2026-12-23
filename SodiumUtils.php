@@ -39,7 +39,7 @@ final class SodiumUtils
         ];
     }
 
-    /** @throws SodiumException When the secret key is not an Ed25519 secret key's length. */
+    /** @throws SodiumException If the secret key is not the required Ed25519 secret key length. */
     public static function signDetached(
         string $message,
         #[SensitiveParameter] string $secretKey,
@@ -56,10 +56,10 @@ final class SodiumUtils
     }
 
     /**
-     * The Ed25519 key pair a seed makes.
+     * Derives an Ed25519 key pair from a seed.
      *
      * @return non-empty-string
-     * @throws SodiumException When the seed is not an Ed25519 seed's length.
+     * @throws SodiumException If the seed is not the required Ed25519 seed length.
      */
     public static function keypairFromSeed(
         #[SensitiveParameter] string $seed,

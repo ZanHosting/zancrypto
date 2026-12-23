@@ -25,29 +25,28 @@ use function strlen;
 use const OPENSSL_ALGO_SHA256;
 
 /**
- * A public key as X.509 carries it (SubjectPublicKeyInfo), with its type
- * when it is one zancrypto supports. A key of any other type, Ed25519 and
- * SLH-DSA among them, reads with no type, so whoever reads it can refuse
- * it; one OpenSSL cannot load, such as an EC point off its curve, does
- * not read.
+ * X.509 SubjectPublicKeyInfo public key with its resolved `X509KeyType` when
+ * supported by zancrypto. Unsupported key types (such as Ed25519 or SLH-DSA)
+ * still parse with `$type === null` so callers can reject them explicitly;
+ * keys OpenSSL cannot load (such as an off-curve EC point) fail to parse.
  */
 final readonly class X509PublicKey
 {
     private function __construct(
-        /** Null for a key of a type that is not supported. */
+        /** Null if the key type is unsupported. */
         public ?X509KeyType $type,
-        /** The SubjectPublicKeyInfo, DER. */ public string $der,
-        /** The key as OpenSSL takes it to check a signature. */
+        /** DER-encoded SubjectPublicKeyInfo. */ public string $der,
+        /** OpenSSL public key handle for signature verification. */
         public OpenSSLAsymmetricKey $opensslKey,
         /**
-         * The subjectPublicKey's octets: what a key identifier is the hash
-         * of, and for ML-DSA the raw public key that JOSE, COSE and a
-         * signed note carry.
+         * Raw `subjectPublicKey` bitstring bytes (hashed for key identifiers,
+         * and equal to the raw public key used in JOSE, COSE, and signed notes
+         * for ML-DSA).
          */
         public string $keyOctets,
     ) {}
 
-    /** The public half of a private key. */
+    /** Extracts the public half of an OpenSSL private key. */
     public static function of(OpenSSLAsymmetricKey $privateKey): self
     {
         $details = openssl_pkey_get_details(key: $privateKey)
@@ -67,7 +66,7 @@ final readonly class X509PublicKey
         );
     }
 
-    /** A SubjectPublicKeyInfo; null when it is not well formed, or OpenSSL cannot load the key. */
+    /** Parses a SubjectPublicKeyInfo element, or returns null if malformed or rejected by OpenSSL. */
     public static function read(Asn1Element $spki): ?self
     {
         $parts = $spki->is(type: Asn1Type::SEQUENCE) ? $spki->children() : null;
@@ -111,10 +110,8 @@ final readonly class X509PublicKey
     }
 
     /**
-     * Whether `$privateKey` is this key's own: its public part is this key,
-     * and a signature it makes checks with this key, which a private key
-     * file pairing one key's private part with another's public point
-     * fails.
+     * Returns true if `$privateKey` matches this public key (same derived
+     * SPKI DER and a test signature verifies), catching mismatched key pairs.
      */
     public function pairsWith(OpenSSLAsymmetricKey $privateKey): bool
     {
@@ -123,7 +120,7 @@ final readonly class X509PublicKey
         }
         $probe = random_bytes(length: 32);
         $signature = '';
-        // ML-DSA signs with no separate digest; every other key over SHA-256.
+        // ML-DSA signs without a separate digest; all other supported keys use SHA-256.
         $algorithm = $this->type?->isMlDsa() === true
             ? X509Digest::PURE->opensslAlgorithm()
             : OPENSSL_ALGO_SHA256;
@@ -144,7 +141,7 @@ final readonly class X509PublicKey
         );
     }
 
-    /** Its key identifier, as RFC 5280 §4.2.1.2 gives first: the SHA-1 of the subjectPublicKey's octets. */
+    /** Computes the RFC 5280 §4.2.1.2 key identifier (SHA-1 of the `subjectPublicKey` bytes). */
     public function identifier(): string
     {
         return sha1(string: $this->keyOctets, binary: true);

@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace ZanHosting\ZanCrypto\_enum;
 
 /**
- * The universal ASN.1 types zancrypto writes and reads, each by its DER
- * identifier octet: SEQUENCE and SET are constructed, the rest primitive.
+ * Universal ASN.1 types read and written by zancrypto, keyed by DER
+ * identifier byte. SEQUENCE and SET are constructed; all others are primitive.
  */
 enum Asn1Type: int
 {

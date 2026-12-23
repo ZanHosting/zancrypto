@@ -12,17 +12,17 @@ use function count;
 use function in_array;
 
 /**
- * A certificate's subject or issuer: a distinguished name made of the
- * attributes an authority's form names (country, state, city,
- * organization, unit, common name, email). Written in that order, one
- * attribute to each part; read back keeping the first of each attribute
- * it knows, with the name's own encoding, which an issuer is matched by.
- * An attribute it knows whose value is not text it reads, such as a
- * BMPString, is left out and named in `unreadAttributes`.
+ * X.509 distinguished name for a certificate subject or issuer, containing
+ * country, state, city, organization, unit, common name, and email attributes.
+ * Attributes are written in that order (one per RDN). When parsed back, the
+ * first occurrence of each known attribute is kept along with the original DER
+ * encoding (used for exact issuer matching). Known attributes whose values use
+ * an unsupported string type (such as BMPString) are omitted and listed in
+ * `unreadAttributes`.
  */
 final readonly class X509Name
 {
-    /** The attributes a name is made of here. */
+    /** Attributes supported when building or parsing names. */
     private const array ATTRIBUTES = [
         X509Oid::COUNTRY,
         X509Oid::STATE,
@@ -41,12 +41,12 @@ final readonly class X509Name
         public ?string $unit,
         public ?string $commonName,
         public ?string $email,
-        /** The name, DER (an RDNSequence). */ public string $der,
-        /** @var list<X509Oid> The attributes it knows whose values are not text it reads, left out above. */
+        /** DER-encoded RDNSequence. */ public string $der,
+        /** @var list<X509Oid> Known attributes whose string encoding is unsupported and therefore omitted above. */
         public array $unreadAttributes,
     ) {}
 
-    /** A name from its attributes, each left out when null. */
+    /** Builds a name from its attributes, omitting any that are null. */
     public static function of(
         ?string $commonName,
         ?string $country = null,
@@ -70,7 +70,7 @@ final readonly class X509Name
             if ($value === null) {
                 continue;
             }
-            // RFC 5280: a country is PrintableString, an email IA5String, the rest UTF8String.
+            // RFC 5280: encode country as PrintableString, email as IA5String, and all others as UTF8String.
             $encoded = match ($oid) {
                 X509Oid::COUNTRY => Asn1::printableString(text: $value),
                 X509Oid::EMAIL => Asn1::ia5String(text: $value),
@@ -96,7 +96,7 @@ final readonly class X509Name
         );
     }
 
-    /** A name as a certificate or signing request holds it; null when it is not one. */
+    /** Parses a distinguished name from a certificate or CSR, or returns null if malformed. */
     public static function read(Asn1Element $name): ?self
     {
         $parts = $name->is(type: Asn1Type::SEQUENCE) ? $name->children() : null;

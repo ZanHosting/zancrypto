@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace ZanHosting\ZanCrypto\x509\_enum;
 
-/** The kinds of name a certificate's alternative names or an authority's permitted names hold, each by its GeneralName tag (RFC 5280 §4.2.1.6). */
+/** Supported GeneralName kinds for SANs and Name Constraints, mapped to their RFC 5280 §4.2.1.6 tag numbers. */
 enum X509NameKind: int
 {
     case EMAIL = 1;
@@ -12,7 +12,7 @@ enum X509NameKind: int
     case URI = 6;
     case IP = 7;
 
-    /** The kind as a name's written form starts, as OpenSSL writes it: DNS, IP, URI, Email. */
+    /** Returns the OpenSSL-style prefix (`Email`, `DNS`, `URI`, or `IP`). */
     public function prefix(): string
     {
         return match ($this) {

@@ -24,21 +24,20 @@ use function substr;
 use function trim;
 
 /**
- * One X.509 extension (RFC 5280 §4.2): its identifier, whether it is
- * critical, and its value, DER. The named constructors make the ones a
- * certificate authority writes.
+ * Single X.509 extension (RFC 5280 §4.2): OID, critical flag, and DER value.
+ * Named constructors build the standard extensions written by a CA.
  */
 final readonly class X509Extension
 {
     public function __construct(
         public string $oid,
         public bool $critical,
-        /** The extension's own DER, which extnValue wraps. */ public string $value,
+        /** DER-encoded extension value wrapped inside `extnValue`. */ public string $value,
     ) {}
 
     public function der(): string
     {
-        // DEFAULT FALSE is left out, as DER requires.
+        // DER requires omitting DEFAULT FALSE.
         return $this->critical
             ? Asn1::sequence(
                 Asn1::objectIdentifier(dotted: $this->oid),
@@ -51,7 +50,7 @@ final readonly class X509Extension
             );
     }
 
-    /** An Extension; null when it is not well formed. */
+    /** Parses an Extension element, or returns null if malformed. */
     public static function read(Asn1Element $extension): ?self
     {
         $parts = $extension->is(type: Asn1Type::SEQUENCE)
@@ -64,7 +63,7 @@ final readonly class X509Extension
         $oid = $parts[0]->objectIdentifier();
         $critical = $count === 3 ? $parts[1]->booleanValue() : false;
         $value = $parts[$count - 1]->octets();
-        // An explicit FALSE is DER's DEFAULT written out, which DER forbids.
+        // DER forbids explicitly encoding DEFAULT FALSE.
         $wellFormed =
             $oid !== null
             && $value !== null
@@ -80,7 +79,8 @@ final readonly class X509Extension
     }
 
     /**
-     * Whether the key is an authority's, and how many authorities may come below it.
+     * Basic constraints extension marking whether the key belongs to a CA and
+     * limiting how many subordinate CAs may appear below it.
      *
      * @param int<0, max>|null $pathLength
      */
@@ -103,9 +103,9 @@ final readonly class X509Extension
     }
 
     /**
-     * What the key may do: a named bit list, its trailing zero bits left
-     * out, as DER requires. Every usage written here is one of the first
-     * eight bits, so one octet holds them.
+     * Key usage extension as a DER named bit list with trailing zero bits
+     * stripped. All usages encoded here lie in the first eight bits, so one
+     * byte suffices.
      */
     public static function keyUsage(
         X509KeyUsage $usage,
@@ -162,7 +162,7 @@ final readonly class X509Extension
         );
     }
 
-    /** The names a certificate is for, beside its subject, which always names it too. */
+    /** Subject Alternative Name extension listing additional identities alongside the subject DN. */
     public static function alternativeNames(
         X509GeneralName $name,
         X509GeneralName ...$more,
@@ -179,9 +179,9 @@ final readonly class X509Extension
     }
 
     /**
-     * The only names an authority, and every authority below it, may
-     * certify, and the names none of them may: every client refuses a
-     * certificate under it for any other. At least one name, of either.
+     * Name Constraints extension limiting which names this CA and its
+     * subordinates may certify (and which are forbidden). At least one
+     * permitted or excluded name is required.
      */
     public static function nameConstraints(
         X509NameConstraints $constraints,
@@ -213,14 +213,14 @@ final readonly class X509Extension
         );
     }
 
-    /** Where the certificate's authority publishes its revocation list, each a full URI. */
+    /** CRL Distribution Points extension listing full URIs where revocation lists are published. */
     public static function crlDistributionPoints(
         string $url,
         string ...$more,
     ): self {
         $points = [];
         foreach ([$url, ...$more] as $url) {
-            // distributionPoint [0] is a CHOICE, so its tag is explicit; fullName [0] holds GeneralNames.
+            // distributionPoint [0] is a CHOICE, so its tag is explicit; fullName [0] contains GeneralNames.
             $points[] = Asn1::sequence(
                 Asn1::explicit(
                     tagNumber: 0,
@@ -259,10 +259,9 @@ final readonly class X509Extension
     }
 
     /**
-     * The basic constraints an extension value holds: a SEQUENCE of an
-     * optional TRUE (DER leaves FALSE out) and, for an authority, an
-     * optional non-negative path length, and nothing else. Null when it is
-     * not that.
+     * Parses a Basic Constraints extension value: a SEQUENCE containing an
+     * optional `TRUE` (DER omits `FALSE`) and, for CAs, an optional
+     * non-negative `pathLenConstraint`. Returns null otherwise.
      */
     public static function readBasicConstraints(string $value): ?X509BasicConstraints
     {
@@ -300,9 +299,9 @@ final readonly class X509Extension
     }
 
     /**
-     * The names of an alternative names extension value: at least one,
-     * each of a kind zancrypto knows. Null otherwise, an unknown kind
-     * included, since a name zancrypto cannot read is one it cannot check.
+     * Parses a Subject Alternative Name extension value: at least one name of
+     * a kind supported by zancrypto. Returns null otherwise (including for
+     * unknown kinds, since unreadable names cannot be checked).
      *
      * @return list<X509GeneralName>|null
      */
@@ -327,10 +326,10 @@ final readonly class X509Extension
     }
 
     /**
-     * The name constraints an extension value holds: permitted subtrees
-     * [0], excluded subtrees [1] or both, in that order, each a list of at
-     * least one name of a kind zancrypto knows with no minimum or maximum,
-     * which RFC 5280 leaves out. Null otherwise.
+     * Parses a Name Constraints extension value: `permittedSubtrees [0]`,
+     * `excludedSubtrees [1]`, or both in that order, each containing at least
+     * one supported base name with no minimum/maximum (as RFC 5280 requires).
+     * Returns null otherwise.
      */
     public static function readNameConstraints(string $value): ?X509NameConstraints
     {
@@ -371,9 +370,8 @@ final readonly class X509Extension
     }
 
     /**
-     * What a key usage extension value lets the key do: the usages
-     * zancrypto names, of a BIT STRING with at least one bit set, as RFC
-     * 5280 requires. Null when it is not that.
+     * Parses a Key Usage extension value as a BIT STRING with at least one bit
+     * set (as RFC 5280 requires). Returns null otherwise.
      *
      * @return list<X509KeyUsage>|null
      */
@@ -400,8 +398,8 @@ final readonly class X509Extension
     }
 
     /**
-     * The key purposes of an extended key usage extension value, by their
-     * dotted identifiers: at least one. Null when it is not that.
+     * Parses an Extended Key Usage extension value: at least one dotted OID.
+     * Returns null otherwise.
      *
      * @return list<string>|null
      */
@@ -425,7 +423,7 @@ final readonly class X509Extension
         return $purposes;
     }
 
-    /** A subject key identifier extension value's identifier; null when it is no non-empty OCTET STRING. */
+    /** Parses a Subject Key Identifier extension value, or returns null if not a non-empty OCTET STRING. */
     public static function readKeyIdentifier(string $value): ?string
     {
         $identifier = Asn1Element::read(der: $value)?->octets();
@@ -433,9 +431,8 @@ final readonly class X509Extension
     }
 
     /**
-     * Whether an extension zancrypto reads but does not interpret is well
-     * formed: an authority key identifier, a non-empty list of distribution
-     * points.
+     * Checks the structure of an extension zancrypto validates without
+     * interpreting (currently Authority Key Identifier).
      */
     public static function wellFormed(string $oid, string $value): bool
     {
@@ -452,11 +449,9 @@ final readonly class X509Extension
     }
 
     /**
-     * The addresses of the revocation lists a CRL distribution points
-     * extension value names: each distribution point's full name of the URI
-     * kind, in order; other kinds and forms (a directory name, a name
-     * relative to the list's issuer) are passed over, as a point may hold
-     * them. Null when it is not a list of distribution points.
+     * Extracts URI full-name entries in order from a CRL Distribution Points
+     * extension, skipping other name kinds and forms (such as directory names
+     * or relative names). Returns null if malformed.
      *
      * @return list<string>|null
      */
@@ -477,7 +472,7 @@ final readonly class X509Extension
             if ($parts === null) {
                 return null;
             }
-            // distributionPoint [0] is a CHOICE, so its tag is explicit; fullName [0] holds GeneralNames.
+            // distributionPoint [0] is a CHOICE, so its tag is explicit; fullName [0] contains GeneralNames.
             $name = isset($parts[0]) && $parts[0]->isContext(tagNumber: 0)
                 ? $parts[0]->children()[0] ?? null
                 : null;
@@ -499,9 +494,9 @@ final readonly class X509Extension
     }
 
     /**
-     * An AuthorityKeyIdentifier: a SEQUENCE of a key identifier [0], the
-     * issuer's names [1] and its serial [2], each optional and in that
-     * order, the last two together or not at all.
+     * Validates an AuthorityKeyIdentifier SEQUENCE: optional key identifier
+     * `[0]`, issuer names `[1]`, and serial `[2]` in order, where `[1]` and
+     * `[2]` must appear together or not at all.
      */
     private static function authorityKeyIdentifierFits(Asn1Element $identifier): bool
     {
@@ -543,10 +538,9 @@ final readonly class X509Extension
     }
 
     /**
-     * Whether an alternative names or name constraints extension value holds
-     * a name of a kind zancrypto does not read, such as an otherName or a
-     * directory name: told apart from one that is not well formed, which a
-     * reader of either refuses alike.
+     * Returns true if a SAN or Name Constraints extension contains a name kind
+     * zancrypto does not support (such as `otherName` or `directoryName`),
+     * distinguishing unsupported kinds from malformed encodings.
      */
     public static function holdsUnreadNameKind(
         X509Oid $oid,
@@ -562,7 +556,7 @@ final readonly class X509Extension
                 $names[] = $element;
                 continue;
             }
-            // Name constraints: each subtree list, [0] or [1], holds subtrees whose first part is the name.
+            // Name constraints: each subtree list ([0] or [1]) holds subtrees whose first element is the base name.
             foreach ($element->children() ?? [] as $subtree) {
                 $base = $subtree->is(type: Asn1Type::SEQUENCE)
                     ? $subtree->children()
@@ -581,8 +575,8 @@ final readonly class X509Extension
     }
 
     /**
-     * The names of a GeneralSubtrees: at least one, each a base name of a
-     * kind zancrypto knows, alone. Null otherwise.
+     * Parses a GeneralSubtrees list: at least one entry, each containing only
+     * a supported base name. Returns null otherwise.
      *
      * @return list<X509GeneralName>|null
      */

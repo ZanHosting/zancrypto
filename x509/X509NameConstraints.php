@@ -5,10 +5,10 @@ declare(strict_types=1);
 namespace ZanHosting\ZanCrypto\x509;
 
 /**
- * An authority's name constraints (RFC 5280 §4.2.1.10): the only names it,
- * and every authority below it, may certify, and the names none of them
- * may. A name within an excluded one is refused whatever is permitted; a
- * name of a kind no permitted name has is not limited by them.
+ * Certificate authority name constraints (RFC 5280 §4.2.1.10) defining the
+ * permitted and excluded namespaces for subordinate certificates. Any match
+ * against an excluded subtree rejects the name regardless of permitted
+ * subtrees; name kinds with no permitted constraint are unrestricted.
  */
 final readonly class X509NameConstraints
 {
@@ -21,13 +21,13 @@ final readonly class X509NameConstraints
         public array $excluded,
     ) {}
 
-    /** No constraints: what an authority without the extension has. */
+    /** Empty constraints representing a CA without a Name Constraints extension. */
     public static function none(): self
     {
         return new self(permitted: [], excluded: []);
     }
 
-    /** Whether a certificate below the authority may hold `$name`, as every client checks it. */
+    /** Returns true if a subordinate certificate is allowed to contain `$name`. */
     public function permits(X509GeneralName $name): bool
     {
         foreach ($this->excluded as $denied) {

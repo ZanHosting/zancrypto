@@ -18,17 +18,15 @@ use function sodium_memzero;
 use function strlen;
 
 /**
- * A private key as zancrypto keeps and hands it over: PKCS #8, DER.
+ * Encodes a private key as PKCS #8 DER for storage or transport.
  *
- * For ML-DSA, OpenSSL writes by default both the 32-byte seed and the
- * expanded key derived from it (RFC 9881 §6's "both" form, about 4.9 KB
- * for ML-DSA-87). The seed alone is the whole key, and it is the form Go's
- * crypto/x509 reads (Go 1.27 refuses the other two), so a key that has its
- * seed is kept in the seed form. A key imported without its seed (the
- * "expandedKey" form) cannot be brought back to one and is kept as
- * OpenSSL writes it. The parsed copies of the key are wiped where this
- * code holds them; the reader's own element objects are not, as nowhere
- * in zancrypto.
+ * For ML-DSA, OpenSSL exports both the 32-byte seed and the derived expanded
+ * key by default (RFC 9881 §6 "both" form, ~4.9 KB for ML-DSA-87). Because
+ * the seed alone represents the full key and is the form Go's `crypto/x509`
+ * accepts (Go 1.27 rejects the other two), keys containing a seed are
+ * normalized to seed-only form. Imported "expandedKey" keys cannot be reduced
+ * to a seed and are kept as exported. Intermediate copies held here are zeroed;
+ * ASN.1 element objects created by the parser are not.
  */
 final class X509PrivateKey
 {
@@ -53,8 +51,8 @@ final class X509PrivateKey
     }
 
     /**
-     * An ML-DSA key in the "both" form rewritten to the seed form; null
-     * for any other key or form, which stays as it is.
+     * Rewrites an ML-DSA key in "both" form into seed-only PKCS #8 DER;
+     * returns null for any other key or form so it is kept unchanged.
      */
     private static function mlDsaSeedOnly(string $pkcs8): ?string
     {
@@ -77,7 +75,7 @@ final class X509PrivateKey
             X509Oid::ML_DSA_65->value,
             X509Oid::ML_DSA_87->value,
         ];
-        // The identifier first, so that an RSA or EC key is not copied out.
+        // Check the OID first so RSA and EC private keys are not copied out unnecessarily.
         if (
             $oid === null
             || !in_array(needle: $oid, haystack: $mlDsa, strict: true)

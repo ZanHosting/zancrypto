@@ -25,21 +25,20 @@ use function substr;
 use const PHP_URL_HOST;
 
 /**
- * One name of a certificate's alternative names, or of an authority's name
- * constraints: a DNS name, an email address or a URI as text, or an IP
- * address, which in a constraint is a range (192.0.2.0/24). An address is
- * kept as its octets and a range's prefix as a number within its family,
- * so its encoding can never widen it; text is checked by whoever makes the
- * name. within() says whether a name lies within a constraint, as RFC 5280
- * §4.2.1.10 has every client check it.
+ * GeneralName entry in a certificate's Subject Alternative Name extension or
+ * a CA's Name Constraints: a DNS name, email address, URI, or IP address
+ * (stored as a CIDR range in constraints, such as `192.0.2.0/24`). IP
+ * addresses are stored as packed bytes and prefix lengths as validated
+ * integers so encoding cannot widen a range. Use `within()` to check
+ * containment per RFC 5280 §4.2.1.10.
  */
 final readonly class X509GeneralName
 {
     private function __construct(
         public X509NameKind $kind,
-        /** As a person reads it: a range written address/prefix. */ public string $value,
-        /** An address's octets; empty for text. */ private string $octets = '',
-        /** A range's prefix; null for anything else. */ private ?int $prefix = null,
+        /** Human-readable representation (ranges formatted as `address/prefix`). */ public string $value,
+        /** Packed IP bytes; empty for text-based kinds. */ private string $octets = '',
+        /** CIDR prefix length for IP ranges; null otherwise. */ private ?int $prefix = null,
     ) {}
 
     public static function dns(string $name): self
@@ -47,7 +46,7 @@ final readonly class X509GeneralName
         return new self(kind: X509NameKind::DNS, value: $name);
     }
 
-    /** The empty DNS name, which as a constraint stands for every DNS name. */
+    /** Empty DNS name constraint, which matches every DNS name. */
     public static function everyDnsName(): self
     {
         return new self(kind: X509NameKind::DNS, value: '');
@@ -63,7 +62,7 @@ final readonly class X509GeneralName
         return new self(kind: X509NameKind::URI, value: $uri);
     }
 
-    /** An IP address, IPv4 or IPv6, which its caller has checked. */
+    /** Creates a GeneralName from a validated IPv4 or IPv6 address string. */
     public static function address(string $address): self
     {
         $octets = inet_pton(ip: $address)
@@ -74,8 +73,8 @@ final readonly class X509GeneralName
     }
 
     /**
-     * An IP range: an address and how many of its leading bits the range
-     * keeps, which its caller has checked; written from its first address.
+     * Creates a CIDR IP range normalized to its network address using a
+     * validated address and prefix length.
      */
     public static function range(string $address, int $prefix): self
     {
@@ -95,14 +94,12 @@ final readonly class X509GeneralName
     }
 
     /**
-     * Whether this name lies within `$constraint`, a name of an authority's
-     * name constraints, as RFC 5280 and OpenSSL match them: a DNS name equal
-     * to it or below it (every one, for the empty name; only below it, for
-     * one written with a leading dot); an address or range within its
-     * range; an email address that is its mailbox, at its host, or at a
-     * host in its domain (written with a leading dot); a URI whose host is
-     * it, or in its domain (written with a leading dot). Never for a
-     * constraint of another kind.
+     * Returns true if this name falls within `$constraint` per RFC 5280 and
+     * OpenSSL matching rules: DNS names equal to or beneath the constraint
+     * (all DNS names for empty constraint; strict subdomains only for a leading
+     * dot), IP addresses/ranges within the range, email matching the mailbox,
+     * host, or domain (leading dot), and URIs matching the host or domain
+     * (leading dot). Always false across different kinds.
      */
     public function within(self $constraint): bool
     {
@@ -129,9 +126,8 @@ final readonly class X509GeneralName
     }
 
     /**
-     * The name in canonical text form: its kind's
-     * prefix, a colon and the name; the empty DNS name of a constraint, which
-     * stands for every one, as such.
+     * Formats the name in canonical `<Kind>:<value>` form (empty DNS
+     * constraints render as `DNS:every name`).
      */
     public function written(): string
     {
@@ -142,7 +138,7 @@ final readonly class X509GeneralName
         return "{$this->kind->prefix()}:{$value}";
     }
 
-    /** The GeneralName, DER: text as IA5String, an address as its octets, a range's followed by its mask. */
+    /** Encodes the GeneralName as DER (IA5String for text, raw bytes for IPs, address + mask for ranges). */
     public function der(): string
     {
         if ($this->kind !== X509NameKind::IP) {
@@ -167,9 +163,9 @@ final readonly class X509GeneralName
     }
 
     /**
-     * Whether a GeneralName is of a kind zancrypto reads (a DNS name, an
-     * email address, a URI or an IP address), whether or not it reads:
-     * not an otherName, a directory name, a registered ID or the like.
+     * Returns true if the element uses a GeneralName tag supported by
+     * zancrypto (DNS, email, URI, or IP)—not otherName, directoryName, or
+     * registeredID.
      */
     public static function ofReadKind(Asn1Element $name): bool
     {
@@ -185,10 +181,9 @@ final readonly class X509GeneralName
     }
 
     /**
-     * A GeneralName as a certificate holds it: an alternative name
-     * (`$asConstraint` false), or a name of its name constraints (true),
-     * where an address is a range and a DNS name may be empty. Null for a
-     * name of any other kind, or one that is not well formed.
+     * Parses a GeneralName from a certificate SAN (`$asConstraint = false`)
+     * or Name Constraints entry (`$asConstraint = true`, where IPs are ranges
+     * and DNS names may be empty). Returns null if unsupported or malformed.
      */
     public static function read(Asn1Element $name, bool $asConstraint): ?self
     {
@@ -228,7 +223,7 @@ final readonly class X509GeneralName
         );
     }
 
-    /** `$octets` with every bit after the first `$prefix` cleared. */
+    /** Clears all bits in `$octets` after the first `$prefix` bits. */
     private static function masked(string $octets, int $prefix): string
     {
         return $octets
@@ -238,7 +233,7 @@ final readonly class X509GeneralName
             );
     }
 
-    /** Whether this address, or range, lies within `$range`, of the same family. */
+    /** Returns true if this IP address or range falls within `$range` of the same address family. */
     private function addressWithin(self $range): bool
     {
         $bits = strlen(string: $this->octets) * 8;
@@ -251,7 +246,7 @@ final readonly class X509GeneralName
         );
     }
 
-    /** Whether a DNS name is a constraint's or below it: every name, for the empty one; only below it, for one with a leading dot. */
+    /** Returns true if `$name` matches `$constraint` or is a subdomain (empty matches all; leading dot matches subdomains only). */
     private static function dnsWithin(string $name, string $constraint): bool
     {
         $name = strtolower(string: $name);
@@ -271,7 +266,7 @@ final readonly class X509GeneralName
         );
     }
 
-    /** Whether a host is a constraint's host, or lies in its domain when it has a leading dot. */
+    /** Returns true if `$host` equals `$constraint`, or lies in its domain when `$constraint` starts with a dot. */
     private static function hostWithin(string $host, string $constraint): bool
     {
         $host = strtolower(string: $host);
@@ -285,7 +280,7 @@ final readonly class X509GeneralName
             === $constraint;
     }
 
-    /** Whether this email address is a constraint's mailbox, its local part exactly, or at its host or a host in its domain. */
+    /** Returns true if this email matches `$constraint`'s exact mailbox, host, or domain (leading dot). */
     private function emailWithin(string $constraint): bool
     {
         $at = strrpos(haystack: $this->value, needle: '@');
@@ -327,7 +322,7 @@ final readonly class X509GeneralName
         return str_pad(string: $mask, length: $length, pad_string: "\x00");
     }
 
-    /** Printable ASCII, as IA5String names are; null for anything else, and for nothing unless it `$mayBeEmpty`. */
+    /** Validates printable ASCII (IA5String); returns null for invalid bytes or empty input unless `$mayBeEmpty` is true. */
     private static function readText(
         X509NameKind $kind,
         string $text,
@@ -358,7 +353,7 @@ final readonly class X509GeneralName
             ) : null;
     }
 
-    /** An address and its mask, the mask ones then zeros; null for anything else. */
+    /** Parses a packed address followed by a contiguous prefix mask (ones then zeros), or returns null otherwise. */
     private static function readRange(string $octets): ?self
     {
         $length = strlen(string: $octets);
