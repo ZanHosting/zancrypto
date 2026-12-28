@@ -17,6 +17,7 @@ use function chunk_split;
 use function openssl_error_string;
 use function openssl_pkey_export;
 use function openssl_pkey_get_details;
+use function openssl_pkey_get_public;
 use function openssl_pkey_new;
 use function openssl_sign;
 use function openssl_verify;
@@ -30,25 +31,31 @@ use const OPENSSL_KEYTYPE_RSA;
 
 final class OpenSslUtils
 {
-    /** Fixed SPKI DER prefix preceding the 32-byte raw Ed25519 public key (RFC 8410). */
+    /**
+     * Fixed SPKI DER prefix preceding the 32-byte raw Ed25519 public key (RFC 8410).
+     *
+     * @internal
+     */
     public const string ED25519_SPKI_PREFIX = "\x30\x2a\x30\x05\x06\x03\x2b\x65\x70\x03\x21\x00";
 
     /** Encodes a raw 32-byte Ed25519 public key as PEM. */
-    public static function ed25519PemPub(string $publicKey): string
+    public static function ed25519PemPublicKey(string $publicKey): string
     {
-        return self::der2PemPub(der: self::ED25519_SPKI_PREFIX . $publicKey);
+        return self::derToPemPublicKey(der: self::ED25519_SPKI_PREFIX . $publicKey);
     }
 
     /**
      * Fixed SPKI DER prefix preceding the 1,568-byte ML-KEM-1024 encapsulation
      * key (RFC 9935, OID `2.16.840.1.101.3.4.4.3`), matching OpenSSL 3.5 output.
+     *
+     * @internal
      */
     public const string ML_KEM_1024_SPKI_PREFIX = "\x30\x82\x06\x32\x30\x0b\x06\x09\x60\x86\x48\x01\x65\x03\x04\x04\x03\x03\x82\x06\x21\x00";
 
     /** Encodes a raw 1,568-byte ML-KEM-1024 encapsulation key (FIPS 203) as PEM. */
-    public static function mlKem1024PemPub(string $encapsulationKey): string
+    public static function mlKem1024PemPublicKey(string $encapsulationKey): string
     {
-        return self::der2PemPub(
+        return self::derToPemPublicKey(
             der: self::ML_KEM_1024_SPKI_PREFIX . $encapsulationKey,
         );
     }
@@ -65,35 +72,28 @@ final class OpenSslUtils
         return $isEd25519 ? substr(string: $der, offset: 12) : null;
     }
 
-    public static function der2PemCertificate(string $der): string
+    public static function derToPemCertificate(string $der): string
     {
-        return self::der2Pem(der: $der, type: 'CERTIFICATE', isRawBytes: true);
+        return self::derToPem(der: $der, type: 'CERTIFICATE');
     }
 
-    public static function der2PemPub(
-        string $der,
-        bool $isRawBytes = true,
-    ): string {
-        return self::der2Pem(
-            der: $der,
-            type: 'PUBLIC KEY',
-            isRawBytes: $isRawBytes,
-        );
+    public static function derToPemPublicKey(string $der): string
+    {
+        return self::derToPem(der: $der, type: 'PUBLIC KEY');
     }
 
     /**
-     * Encodes DER bytes (or base64 when `$isRawBytes` is false) as a PEM block
+     * Encodes DER bytes as a PEM block
      * labeled `$type`. When `$wipesCopies` is true (used for private keys),
      * intermediate base64 buffers created here are zeroed before returning;
      * callers remain responsible for wiping the input DER and returned PEM.
      */
-    private static function der2Pem(
+    private static function derToPem(
         #[SensitiveParameter] string $der,
         string $type,
-        bool $isRawBytes,
         bool $wipesCopies = false,
     ): string {
-        $base64 = $isRawBytes ? base64_encode(string: $der) : $der;
+        $base64 = base64_encode(string: $der);
         $body = chunk_split(
             string: $base64,
             length: 64,
@@ -103,10 +103,7 @@ final class OpenSslUtils
         $pem = "-----BEGIN {$type}-----\n{$body}-----END {$type}-----\n";
         if ($wipesCopies) {
             sodium_memzero(string: $body);
-            // Caller-supplied base64 cannot be wiped here; only the caller can clear it.
-            if ($isRawBytes) {
-                sodium_memzero(string: $base64);
-            }
+            sodium_memzero(string: $base64);
         }
         return $pem;
     }
@@ -192,11 +189,11 @@ final class OpenSslUtils
             ];
         }
 
-        $secretDer = self::pem2Der(pem: $secretKeyPem);
+        $secretDer = self::pemToDer(pem: $secretKeyPem);
         sodium_memzero(string: $secretKeyPem);
         return [
             'secret' => $secretDer,
-            'public' => self::pem2Der(
+            'public' => self::pemToDer(
                 pem: $details['key'],
             ),
         ];
@@ -228,6 +225,7 @@ final class OpenSslUtils
         ];
     }
 
+    /** @internal */
     public static function getErrorStack(): string
     {
         $errs = '';
@@ -242,7 +240,7 @@ final class OpenSslUtils
         return $errs;
     }
 
-    public static function pem2Der(string $pem): string
+    public static function pemToDer(string $pem): string
     {
         // Remove header and footer
         $body = preg_replace(
@@ -274,24 +272,24 @@ final class OpenSslUtils
 
     public static function signData(
         string $data,
-        #[SensitiveParameter] string $secret,
+        #[SensitiveParameter] string $privateKey,
         Algo $algo,
-        bool $secretIsDerBytes = true,
+        bool $privateKeyIsDer = true,
     ): string {
-        $privateKey = $secretIsDerBytes
-            ? self::der2PemPrv(der: $secret)
-            : $secret;
+        $pem = $privateKeyIsDer
+            ? self::derToPemPrivateKey(der: $privateKey)
+            : $privateKey;
         try {
             $success = openssl_sign(
                 data: $data,
                 signature: $signature,
-                private_key: $privateKey,
+                private_key: $pem,
                 algorithm: $algo->opensslDigest(),
             );
         } finally {
             // The PEM made here is wiped; a PEM that was given is the caller's.
-            if ($secretIsDerBytes) {
-                sodium_memzero(string: $privateKey);
+            if ($privateKeyIsDer) {
+                sodium_memzero(string: $pem);
             }
         }
         if (!$success) {
@@ -303,14 +301,12 @@ final class OpenSslUtils
         return $signature;
     }
 
-    public static function der2PemPrv(
+    public static function derToPemPrivateKey(
         #[SensitiveParameter] string $der,
-        bool $isRawBytes = true,
     ): string {
-        return self::der2Pem(
+        return self::derToPem(
             der: $der,
             type: 'PRIVATE KEY',
-            isRawBytes: $isRawBytes,
             wipesCopies: true,
         );
     }
@@ -327,13 +323,16 @@ final class OpenSslUtils
         if (!str_starts_with(haystack: $publicKey, needle: '-----BEGIN')) {
             return false;
         }
+        // Opened first, because openssl_verify() warns of a key OpenSSL cannot read, such as a point off its curve.
+        $openedKey = openssl_pkey_get_public(public_key: $publicKey);
         return (
-            openssl_verify(
-                data: $data,
-                signature: $signature,
-                public_key: $publicKey,
-                algorithm: $algo->opensslDigest(),
-            ) === 1
+            $openedKey !== false
+                && openssl_verify(
+                    data: $data,
+                    signature: $signature,
+                    public_key: $openedKey,
+                    algorithm: $algo->opensslDigest(),
+                ) === 1
         );
     }
 }

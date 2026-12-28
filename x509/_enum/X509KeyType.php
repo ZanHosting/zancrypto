@@ -22,6 +22,9 @@ use const OPENSSL_KEYTYPE_RSA;
  * Key types supported by zancrypto's X.509 helpers: RSA (2048/3072/4096),
  * ECDSA (P-256/P-384/P-521), and ML-DSA (FIPS 204). Other types such as
  * Ed25519 or SLH-DSA have no enum case and are treated as unsupported.
+ *
+ * Cases can be added in any version, so a `match` over them needs a
+ * `default`.
  */
 enum X509KeyType: int implements SameInEveryLanguage
 {
@@ -66,7 +69,11 @@ enum X509KeyType: int implements SameInEveryLanguage
         };
     }
 
-    /** ML-DSA public key byte length (FIPS 204 Table 2), or null for other key types. */
+    /**
+     * ML-DSA public key byte length (FIPS 204 Table 2), or null for other key types.
+     *
+     * @internal
+     */
     public function mlDsaPublicKeyLength(): ?int
     {
         return match ($this) {
@@ -77,7 +84,11 @@ enum X509KeyType: int implements SameInEveryLanguage
         };
     }
 
-    /** OID identifying an ML-DSA key and its signatures, or null for other key types. */
+    /**
+     * OID identifying an ML-DSA key and its signatures, or null for other key types.
+     *
+     * @internal
+     */
     public function mlDsaOid(): ?X509Oid
     {
         return match ($this) {
@@ -106,23 +117,6 @@ enum X509KeyType: int implements SameInEveryLanguage
     public function signsOver(X509Digest $digest): bool
     {
         return $this->isMlDsa() === ($digest === X509Digest::PURE);
-    }
-
-    /**
-     * Resolves the effective digest when `$asked` comes from a profile or
-     * default. ML-DSA always uses `PURE` because profiles span multiple CA
-     * types; RSA/EC keys use `$asked`, or fall back to `defaultDigest()` when
-     * null or `PURE`. Callers requesting an explicit digest should validate
-     * with `signsOver()` first.
-     */
-    public function digestFor(?X509Digest $asked): X509Digest
-    {
-        if ($this->isMlDsa()) {
-            return X509Digest::PURE;
-        }
-        return $asked === null || $asked === X509Digest::PURE
-            ? $this->defaultDigest()
-            : $asked;
     }
 
     /** Generates a new private key of this type. */
@@ -219,7 +213,7 @@ enum X509KeyType: int implements SameInEveryLanguage
             Asn1::sequence(Asn1::objectIdentifier(dotted: $oid->value)),
             $privateKey,
         );
-        $pem = OpenSslUtils::der2PemPrv(der: $pkcs8);
+        $pem = OpenSslUtils::derToPemPrivateKey(der: $pkcs8);
         $key = openssl_pkey_get_private(private_key: $pem);
         sodium_memzero(string: $seedForm);
         sodium_memzero(string: $privateKey);

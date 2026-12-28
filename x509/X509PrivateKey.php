@@ -40,7 +40,7 @@ final class X509PrivateKey
                 message: 'OpenSSL could not export a private key.',
             );
         }
-        $der = OpenSslUtils::pem2Der(pem: $pem);
+        $der = OpenSslUtils::pemToDer(pem: $pem);
         sodium_memzero(string: $pem);
         $seedOnly = self::mlDsaSeedOnly(pkcs8: $der);
         if ($seedOnly === null) {

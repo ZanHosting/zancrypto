@@ -54,7 +54,7 @@ final readonly class X509PublicKey
             message: 'OpenSSL could not read the key.',
         );
         $spki = Asn1Element::read(
-            der: OpenSslUtils::pem2Der(
+            der: OpenSslUtils::pemToDer(
                 pem: $details['key'],
             ),
         );
@@ -66,7 +66,11 @@ final readonly class X509PublicKey
         );
     }
 
-    /** Parses a SubjectPublicKeyInfo element, or returns null if malformed or rejected by OpenSSL. */
+    /**
+     * Parses a SubjectPublicKeyInfo element, or returns null if malformed or rejected by OpenSSL.
+     *
+     * @internal
+     */
     public static function read(Asn1Element $spki): ?self
     {
         $parts = $spki->is(type: Asn1Type::SEQUENCE) ? $spki->children() : null;
@@ -81,7 +85,7 @@ final readonly class X509PublicKey
             return null;
         }
         $opensslKey = openssl_pkey_get_public(
-            public_key: OpenSslUtils::der2PemPub(der: $spki->encoded),
+            public_key: OpenSslUtils::derToPemPublicKey(der: $spki->encoded),
         );
         if ($opensslKey === false) {
             return null;
@@ -135,14 +139,14 @@ final readonly class X509PublicKey
                 && openssl_verify(
                     data: $probe,
                     signature: $signature,
-                    public_key: OpenSslUtils::der2PemPub(der: $this->der),
+                    public_key: OpenSslUtils::derToPemPublicKey(der: $this->der),
                     algorithm: $algorithm,
                 ) === 1
         );
     }
 
     /** Computes the RFC 5280 §4.2.1.2 key identifier (SHA-1 of the `subjectPublicKey` bytes). */
-    public function identifier(): string
+    public function keyIdentifier(): string
     {
         return sha1(string: $this->keyOctets, binary: true);
     }

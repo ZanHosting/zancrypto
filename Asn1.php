@@ -25,6 +25,8 @@ use const SORT_STRING;
  * returns a complete element with its identifier, minimal definite length, and
  * content. Integers are canonical, SET OF elements are sorted, and timestamps
  * use UTC as specified in RFC 5280. See Asn1Element for strict decoding.
+ *
+ * @internal
  */
 final class Asn1
 {
@@ -49,7 +51,7 @@ final class Asn1
     }
 
     /** Encodes a definite DER length: one byte below 128, or a length-of-length byte followed by big-endian bytes. */
-    public static function length(int $length): string
+    private static function length(int $length): string
     {
         if ($length < 0) {
             throw new LogicException(

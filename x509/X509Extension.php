@@ -35,6 +35,7 @@ final readonly class X509Extension
         /** DER-encoded extension value wrapped inside `extnValue`. */ public string $value,
     ) {}
 
+    /** @internal */
     public function der(): string
     {
         // DER requires omitting DEFAULT FALSE.
@@ -50,7 +51,11 @@ final readonly class X509Extension
             );
     }
 
-    /** Parses an Extension element, or returns null if malformed. */
+    /**
+     * Parses an Extension element, or returns null if malformed.
+     *
+     * @internal
+     */
     public static function read(Asn1Element $extension): ?self
     {
         $parts = $extension->is(type: Asn1Type::SEQUENCE)
@@ -239,7 +244,11 @@ final readonly class X509Extension
         );
     }
 
-    /** @param non-negative-int $number */
+    /**
+     * @param non-negative-int $number
+     *
+     * @internal
+     */
     public static function crlNumber(int $number): self
     {
         return new self(
@@ -249,6 +258,7 @@ final readonly class X509Extension
         );
     }
 
+    /** @internal */
     public static function revocationReason(X509RevocationReason $reason): self
     {
         return new self(
@@ -262,6 +272,8 @@ final readonly class X509Extension
      * Parses a Basic Constraints extension value: a SEQUENCE containing an
      * optional `TRUE` (DER omits `FALSE`) and, for CAs, an optional
      * non-negative `pathLenConstraint`. Returns null otherwise.
+     *
+     * @internal
      */
     public static function readBasicConstraints(string $value): ?X509BasicConstraints
     {
@@ -304,6 +316,8 @@ final readonly class X509Extension
      * unknown kinds, since unreadable names cannot be checked).
      *
      * @return list<X509GeneralName>|null
+     *
+     * @internal
      */
     public static function readAlternativeNames(string $value): ?array
     {
@@ -330,6 +344,8 @@ final readonly class X509Extension
      * `excludedSubtrees [1]`, or both in that order, each containing at least
      * one supported base name with no minimum/maximum (as RFC 5280 requires).
      * Returns null otherwise.
+     *
+     * @internal
      */
     public static function readNameConstraints(string $value): ?X509NameConstraints
     {
@@ -374,6 +390,8 @@ final readonly class X509Extension
      * set (as RFC 5280 requires). Returns null otherwise.
      *
      * @return list<X509KeyUsage>|null
+     *
+     * @internal
      */
     public static function readKeyUsages(string $value): ?array
     {
@@ -402,6 +420,8 @@ final readonly class X509Extension
      * Returns null otherwise.
      *
      * @return list<string>|null
+     *
+     * @internal
      */
     public static function readKeyPurposes(string $value): ?array
     {
@@ -423,7 +443,11 @@ final readonly class X509Extension
         return $purposes;
     }
 
-    /** Parses a Subject Key Identifier extension value, or returns null if not a non-empty OCTET STRING. */
+    /**
+     * Parses a Subject Key Identifier extension value, or returns null if not a non-empty OCTET STRING.
+     *
+     * @internal
+     */
     public static function readKeyIdentifier(string $value): ?string
     {
         $identifier = Asn1Element::read(der: $value)?->octets();
@@ -433,6 +457,8 @@ final readonly class X509Extension
     /**
      * Checks the structure of an extension zancrypto validates without
      * interpreting (currently Authority Key Identifier).
+     *
+     * @internal
      */
     public static function wellFormed(string $oid, string $value): bool
     {
@@ -454,6 +480,8 @@ final readonly class X509Extension
      * or relative names). Returns null if malformed.
      *
      * @return list<string>|null
+     *
+     * @internal
      */
     public static function readRevocationListAddresses(string $value): ?array
     {
@@ -541,6 +569,8 @@ final readonly class X509Extension
      * Returns true if a SAN or Name Constraints extension contains a name kind
      * zancrypto does not support (such as `otherName` or `directoryName`),
      * distinguishing unsupported kinds from malformed encodings.
+     *
+     * @internal
      */
     public static function holdsUnreadNameKind(
         X509Oid $oid,

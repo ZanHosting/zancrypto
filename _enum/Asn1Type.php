@@ -7,6 +7,8 @@ namespace ZanHosting\ZanCrypto\_enum;
 /**
  * Universal ASN.1 types read and written by zancrypto, keyed by DER
  * identifier byte. SEQUENCE and SET are constructed; all others are primitive.
+ *
+ * @internal
  */
 enum Asn1Type: int
 {

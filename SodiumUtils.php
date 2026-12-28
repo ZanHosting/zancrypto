@@ -12,6 +12,7 @@ use function sodium_crypto_sign_publickey;
 use function sodium_crypto_sign_secretkey;
 use function sodium_crypto_sign_seed_keypair;
 use function sodium_crypto_sign_verify_detached;
+use function sodium_memzero;
 use function strlen;
 use const SODIUM_CRYPTO_SIGN_BYTES;
 use const SODIUM_CRYPTO_SIGN_PUBLICKEYBYTES;
@@ -56,20 +57,26 @@ final class SodiumUtils
     }
 
     /**
-     * Derives an Ed25519 key pair from a seed.
+     * Derives an Ed25519 key pair from a seed, as createKeypair() returns one.
      *
-     * @return non-empty-string
+     * @return array{secret: non-empty-string, public: non-empty-string}
      * @throws SodiumException If the seed is not the required Ed25519 seed length.
      */
     public static function keypairFromSeed(
         #[SensitiveParameter] string $seed,
-    ): string {
+    ): array {
         if (strlen($seed) !== SODIUM_CRYPTO_SIGN_SEEDBYTES) {
             throw new SodiumException('An Ed25519 seed is '
                 . SODIUM_CRYPTO_SIGN_SEEDBYTES
                 . ' bytes.');
         }
-        return sodium_crypto_sign_seed_keypair($seed);
+        $keypair = sodium_crypto_sign_seed_keypair($seed);
+        $keys = [
+            'secret' => sodium_crypto_sign_secretkey($keypair),
+            'public' => sodium_crypto_sign_publickey($keypair),
+        ];
+        sodium_memzero($keypair);
+        return $keys;
     }
 
     /**

@@ -96,7 +96,11 @@ final readonly class X509Name
         );
     }
 
-    /** Parses a distinguished name from a certificate or CSR, or returns null if malformed. */
+    /**
+     * Parses a distinguished name from a certificate or CSR, or returns null if malformed.
+     *
+     * @internal
+     */
     public static function read(Asn1Element $name): ?self
     {
         $parts = $name->is(type: Asn1Type::SEQUENCE) ? $name->children() : null;

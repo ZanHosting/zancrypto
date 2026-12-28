@@ -138,7 +138,11 @@ final readonly class X509GeneralName
         return "{$this->kind->prefix()}:{$value}";
     }
 
-    /** Encodes the GeneralName as DER (IA5String for text, raw bytes for IPs, address + mask for ranges). */
+    /**
+     * Encodes the GeneralName as DER (IA5String for text, raw bytes for IPs, address + mask for ranges).
+     *
+     * @internal
+     */
     public function der(): string
     {
         if ($this->kind !== X509NameKind::IP) {
@@ -166,6 +170,8 @@ final readonly class X509GeneralName
      * Returns true if the element uses a GeneralName tag supported by
      * zancrypto (DNS, email, URI, or IP)—not otherName, directoryName, or
      * registeredID.
+     *
+     * @internal
      */
     public static function ofReadKind(Asn1Element $name): bool
     {
@@ -184,6 +190,8 @@ final readonly class X509GeneralName
      * Parses a GeneralName from a certificate SAN (`$asConstraint = false`)
      * or Name Constraints entry (`$asConstraint = true`, where IPs are ranges
      * and DNS names may be empty). Returns null if unsupported or malformed.
+     *
+     * @internal
      */
     public static function read(Asn1Element $name, bool $asConstraint): ?self
     {

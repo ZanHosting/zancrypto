@@ -19,6 +19,8 @@ use function openssl_verify;
  * PKCS #1 v1.5 or ECDSA over SHA-256/SHA-384/SHA-512, or pure ML-DSA
  * (RFC 9881). Other algorithms (RSASSA-PSS, SHA-1, Ed25519, SLH-DSA,
  * HashML-DSA) are unsupported and always fail verification.
+ *
+ * @internal
  */
 final class X509Signature
 {
@@ -82,6 +84,8 @@ final class X509Signature
      * for ML-DSA), or null if unsupported or malformed. RSA allows NULL or
      * omitted parameters; ECDSA and ML-DSA forbid parameters
      * (RFC 4055 §5, RFC 5758 §3.2, RFC 9881 §2).
+     *
+     * @internal
      */
     public static function digestOf(Asn1Element $algorithm): ?X509Digest
     {

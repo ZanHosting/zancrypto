@@ -4,7 +4,12 @@ declare(strict_types=1);
 
 namespace ZanHosting\ZanCrypto\x509\_enum;
 
-/** Supported GeneralName kinds for SANs and Name Constraints, mapped to their RFC 5280 §4.2.1.6 tag numbers. */
+/**
+ * Supported GeneralName kinds for SANs and Name Constraints, mapped to their RFC 5280 §4.2.1.6 tag numbers.
+ *
+ * Cases can be added in any version, so a `match` over them needs a
+ * `default`.
+ */
 enum X509NameKind: int
 {
     case EMAIL = 1;

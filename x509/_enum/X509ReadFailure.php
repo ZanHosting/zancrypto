@@ -4,7 +4,12 @@ declare(strict_types=1);
 
 namespace ZanHosting\ZanCrypto\x509\_enum;
 
-/** Reason a certificate failed parsing (reporting the first failed check). */
+/**
+ * Reason a certificate failed parsing (reporting the first failed check).
+ *
+ * Cases can be added in any version, so a `match` over them needs a
+ * `default`.
+ */
 enum X509ReadFailure
 {
     case NOT_DER;

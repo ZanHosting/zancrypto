@@ -21,6 +21,9 @@ use const OPENSSL_ALGO_SHA384;
  * Stored as integer values. Rows holding ML-DSA or ES384 values cannot be
  * read by older code, so gate issuing or accepting them until all readers
  * support those cases.
+ *
+ * Cases can be added in any version, so a `match` over them needs a
+ * `default`.
  */
 enum Algo: int
 {
@@ -82,7 +85,7 @@ enum Algo: int
         };
     }
 
-    public function jwtKeyType(): string
+    public function jwkKeyType(): string
     {
         return match ($this) {
             self::EdDSA => 'OKP',
@@ -92,7 +95,7 @@ enum Algo: int
         };
     }
 
-    public function jwtCurve(): string
+    public function jwkCurve(): string
     {
         return match ($this) {
             self::EdDSA => 'Ed25519',
@@ -107,6 +110,8 @@ enum Algo: int
     /**
      * Byte length of one ECDSA coordinate and of each half (`r` or `s`) of
      * its JOSE signature (RFC 7518 §3.4), or null for non-ECDSA algorithms.
+     *
+     * @internal
      */
     public function ecCoordinateLength(): ?int
     {
@@ -146,7 +151,11 @@ enum Algo: int
         };
     }
 
-    /** Corresponding X.509 key type for ML-DSA algorithms, or null for others. */
+    /**
+     * Corresponding X.509 key type for ML-DSA algorithms, or null for others.
+     *
+     * @internal
+     */
     public function mlDsaKeyType(): ?X509KeyType
     {
         return match ($this) {
@@ -168,13 +177,21 @@ enum Algo: int
         };
     }
 
-    /** Public key byte length for an ML-DSA algorithm (FIPS 204 Table 2), or null for others. */
+    /**
+     * Public key byte length for an ML-DSA algorithm (FIPS 204 Table 2), or null for others.
+     *
+     * @internal
+     */
     public function mlDsaPublicKeyLength(): ?int
     {
         return $this->mlDsaKeyType()?->mlDsaPublicKeyLength();
     }
 
-    /** OID identifying an ML-DSA algorithm's keys and signatures (RFC 9881), or null for others. */
+    /**
+     * OID identifying an ML-DSA algorithm's keys and signatures (RFC 9881), or null for others.
+     *
+     * @internal
+     */
     public function mlDsaOid(): ?X509Oid
     {
         return $this->mlDsaKeyType()?->mlDsaOid();

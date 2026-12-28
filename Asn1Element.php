@@ -29,6 +29,8 @@ use const STR_PAD_LEFT;
  * rules to constructed content. Each typed accessor enforces its type's
  * encoding rules and returns null on invalid input so untrusted data is
  * never accepted loosely.
+ *
+ * @internal
  */
 final readonly class Asn1Element
 {

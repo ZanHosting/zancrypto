@@ -23,6 +23,9 @@ use function array_find;
  *
  * Both signatures cover the header naming this pair, so neither half verifies
  * as a standalone token. Never stored in the database.
+ *
+ * Cases can be added in any version, so a `match` over them needs a
+ * `default`.
  */
 enum AlgoPair
 {
@@ -83,7 +86,7 @@ enum AlgoPair
     }
 
     /** Returns the JWK `kty` value used for this pair's keys (RFC 9964). */
-    public function jwtKeyType(): string
+    public function jwkKeyType(): string
     {
         return 'AKP';
     }
