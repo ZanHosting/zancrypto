@@ -31,7 +31,7 @@ final readonly class X509NameConstraints
     public function permits(X509GeneralName $name): bool
     {
         foreach ($this->excluded as $denied) {
-            if ($name->within(constraint: $denied)) {
+            if ($name->excludedBy(constraint: $denied)) {
                 return false;
             }
         }

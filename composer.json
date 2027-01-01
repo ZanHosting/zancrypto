@@ -12,6 +12,7 @@
   ],
   "require": {
     "php": ">=8.5",
+    "ext-filter": "*",
     "ext-mbstring": "*",
     "ext-openssl": "*",
     "ext-sodium": "*",

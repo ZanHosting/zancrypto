@@ -5,24 +5,27 @@ declare(strict_types=1);
 namespace ZanHosting\ZanCrypto\x509;
 
 use LogicException;
+use Uri\Rfc3986\Uri;
 use ZanHosting\ZanCrypto\Asn1;
 use ZanHosting\ZanCrypto\Asn1Element;
 use ZanHosting\ZanCrypto\x509\_enum\X509NameKind;
 use function chr;
+use function filter_var;
 use function inet_ntop;
 use function inet_pton;
 use function intdiv;
 use function ord;
-use function parse_url;
+use function rtrim;
 use function str_ends_with;
 use function str_pad;
 use function str_repeat;
 use function str_starts_with;
 use function strlen;
 use function strrpos;
+use function strstr;
 use function strtolower;
 use function substr;
-use const PHP_URL_HOST;
+use const FILTER_VALIDATE_IP;
 
 /**
  * GeneralName entry in a certificate's Subject Alternative Name extension or
@@ -116,13 +119,45 @@ final readonly class X509GeneralName
                 constraint: $constraint->value,
             ),
             X509NameKind::URI => self::hostWithin(
-                host: (string)parse_url(
-                    url: $this->value,
-                    component: PHP_URL_HOST,
-                ),
+                host: $this->uriHost(),
                 constraint: $constraint->value,
             ),
         };
+    }
+
+    /**
+     * Returns true if `$constraint` as an excluded name rules this name out.
+     * That is every name `within()` it, with or without a final dot, and also
+     * a wildcard that covers the excluded DNS name (`*.example.com` for
+     * `test.example.com`) and a URI whose host is no domain name, which
+     * cannot be compared (RFC 5280 §4.2.1.10). Always false across different
+     * kinds.
+     *
+     * @internal
+     */
+    public function excludedBy(self $constraint): bool
+    {
+        if ($constraint->kind !== $this->kind) {
+            return false;
+        }
+        if ($this->kind === X509NameKind::IP) {
+            return $this->within(constraint: $constraint);
+        }
+        if ($this->kind === X509NameKind::URI) {
+            $host = rtrim(string: $this->uriHost(), characters: '.');
+            $isDomainName =
+                $host !== ''
+                && !str_starts_with(haystack: $host, needle: '[')
+                && filter_var(value: $host, filter: FILTER_VALIDATE_IP) === false;
+            return !$isDomainName || self::hostWithin(host: $host, constraint: $constraint->value);
+        }
+        $name = rtrim(string: $this->value, characters: '.');
+        $coversExcluded =
+            $this->kind === X509NameKind::DNS
+            && str_starts_with(haystack: $name, needle: '*.')
+            && strtolower(string: (string)strstr(haystack: $constraint->value, needle: '.'))
+            === strtolower(string: substr(string: $name, offset: 1));
+        return $coversExcluded || new self(kind: $this->kind, value: $name)->within(constraint: $constraint);
     }
 
     /**
@@ -272,6 +307,12 @@ final readonly class X509GeneralName
                 ? $constraint
                 : ".{$constraint}",
         );
+    }
+
+    /** The host of this URI, or an empty string if it has none or is malformed. */
+    private function uriHost(): string
+    {
+        return (string)Uri::parse(uri: $this->value)?->getHost();
     }
 
     /** Returns true if `$host` equals `$constraint`, or lies in its domain when `$constraint` starts with a dot. */
