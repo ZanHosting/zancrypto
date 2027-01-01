@@ -19,6 +19,7 @@ use function implode;
 use function in_array;
 use function intdiv;
 use function max;
+use function mb_check_encoding;
 use function ord;
 use function substr;
 use function trim;
@@ -477,7 +478,8 @@ final readonly class X509Extension
     /**
      * Extracts URI full-name entries in order from a CRL Distribution Points
      * extension, skipping other name kinds and forms (such as directory names
-     * or relative names). Returns null if malformed.
+     * or relative names) and a URI that isn't ASCII text, as RFC 5280 asks.
+     * Returns null if malformed.
      *
      * @return list<string>|null
      *
@@ -512,6 +514,10 @@ final readonly class X509Extension
                     !$general->constructed()
                     && $general->isContext(
                         tagNumber: X509NameKind::URI->value,
+                    )
+                    && mb_check_encoding(
+                        value: $general->content,
+                        encoding: 'ASCII',
                     )
                 ) {
                     $addresses[] = $general->content;

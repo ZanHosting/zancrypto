@@ -10,11 +10,13 @@ use function base64_encode;
 use function chunk_split;
 use function count;
 use function in_array;
-use function preg_match_all;
+use function preg_match;
 use function preg_replace;
 use function strlen;
+use function strpos;
+use function substr;
 use function trim;
-use const PREG_SET_ORDER;
+use const PREG_OFFSET_CAPTURE;
 
 /**
  * Strict PEM parser and encoder (RFC 7468): extracts every block between
@@ -34,14 +36,8 @@ final class Pem
      */
     public static function blocks(string $text): ?array
     {
-        preg_match_all(
-            pattern: '/-----BEGIN ([A-Z0-9 ]+)-----\r?\n(.*?)-----END \1-----/s',
-            subject: $text,
-            matches: $found,
-            flags: PREG_SET_ORDER,
-        );
         $blocks = [];
-        foreach ($found as [, $label, $body]) {
+        foreach (self::labeledBodies(text: $text) as [$label, $body]) {
             $base64 = preg_replace(
                 pattern: '/\s+/',
                 replacement: '',
@@ -61,6 +57,66 @@ final class Pem
             $blocks[] = new PemBlock(label: $label, der: $der);
         }
         return $blocks;
+    }
+
+    /**
+     * The label and the text between the lines of each block, in order. A BEGIN
+     * line without an END line of its label after it is commentary. Every part
+     * of the text is read a fixed number of times, so the time grows only with
+     * its length, whatever it holds.
+     *
+     * @return list<array{string, string}>
+     */
+    private static function labeledBodies(string $text): array
+    {
+        /** @var array<int|string, int> $lastEnds Where the last END line of each label begins. */
+        $lastEnds = [];
+        $at = 0;
+        while (
+            preg_match(
+                pattern: '/-----END ([A-Z0-9 ]++)(?=-----)/',
+                subject: $text,
+                matches: $end,
+                flags: PREG_OFFSET_CAPTURE,
+                offset: $at,
+            ) === 1
+        ) {
+            $lastEnds[$end[1][0]] = $end[0][1];
+            $at = $end[0][1] + strlen(string: $end[0][0]);
+        }
+        $bodies = [];
+        $at = 0;
+        while (
+            preg_match(
+                pattern: '/-----BEGIN ([A-Z0-9 ]++)-----\r?\n/',
+                subject: $text,
+                matches: $begin,
+                flags: PREG_OFFSET_CAPTURE,
+                offset: $at,
+            ) === 1
+        ) {
+            $label = $begin[1][0];
+            $at = $begin[0][1] + strlen(string: $begin[0][0]);
+            if (($lastEnds[$label] ?? -1) < $at) {
+                continue;
+            }
+            $endLine = "-----END {$label}-----";
+            $end = (int)strpos(
+                haystack: $text,
+                needle: $endLine,
+                offset: $at,
+            );
+            $bodies[] = [
+                $label,
+                substr(
+                    string: $text,
+                    offset: $at,
+                    length: $end - $at,
+                ),
+            ];
+            $at = $end + strlen(string: $endLine);
+        }
+        return $bodies;
     }
 
     /**
